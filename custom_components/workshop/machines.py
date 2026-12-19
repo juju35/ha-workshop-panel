@@ -6,8 +6,11 @@ Everything here reads the registries and the states only: the manager calls it a
 from __future__ import annotations
 
 import re
+import uuid
+from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from math import isfinite
 from typing import Any
 
 from homeassistant.core import HomeAssistant, State
@@ -144,6 +147,23 @@ class Machine:
     entities: dict[str, str] = field(default_factory=dict)
     sub_devices: list[str] = field(default_factory=list)  # e.g. the AMS units of a Bambu Lab printer
     settings: dict[str, Any] = field(default_factory=dict)
+    equipment: dict[str, str] = field(default_factory=dict)  # read-only sensors, not configurable actions
+
+
+def _bambu_sensors(machine: Machine, entries: Iterable[er.RegistryEntry]) -> None:
+    """Keep the two tools and the rack separate from the printer's generic roles."""
+    for entry in entries:
+        if entry.platform != "bambu_lab" or entry.disabled_by or entry.domain not in ("sensor", "binary_sensor"):
+            continue
+        key = entry.translation_key or ""
+        if key in ("hotend_rack_hotend", "hotend_rack_hotend_used_time"):
+            # Both sensors share the same internal slot suffix even after an entity rename.
+            if match := re.search(r"_(hotend_\d+(?:_used_time)?)$", entry.unique_id):
+                machine.equipment[match[1]] = entry.entity_id
+        elif key in ("active_nozzle", "total_usage_hours") or re.fullmatch(
+            r"(left|right)_(nozzle_temp|target_nozzle_temp|nozzle_diameter|extruder_tray|extruder_filament_state)", key
+        ):
+            machine.equipment[key] = entry.entity_id
 
 
 def _words(entry: er.RegistryEntry) -> str:
@@ -183,7 +203,12 @@ def match_roles(entries: Iterable[er.RegistryEntry]) -> dict[str, str]:
             roles["energy"] = entry.entity_id
         elif entry.domain == "sensor" and dc == "humidity" and "humidity" not in roles:
             roles["humidity"] = entry.entity_id
-        elif entry.domain == "sensor" and dc == "temperature" and "temperature" not in roles:
+        elif (
+            entry.domain == "sensor"
+            and dc == "temperature"
+            and "temperature" not in roles
+            and not (entry.platform == "bambu_lab" and (entry.translation_key or "").endswith("_temp"))
+        ):
             roles["temperature"] = entry.entity_id
         elif (
             entry.domain == "switch"
@@ -216,8 +241,13 @@ def discover(hass: HomeAssistant) -> list[Machine]:
     for device, domain in found.values():
         if device.disabled_by:
             continue
+        # These Bambu devices describe inventory and tooling, not printers or AMS units.
+        if domain == "bambu_lab" and device.model in {"Filament Manager", "Filament Inventory"}:
+            continue
         if device.via_device_id:
             subs.append(device)
+            continue
+        if domain == "bambu_lab" and device.model == "Hotend Rack":
             continue
         model = device.model or ""
         machine = Machine(
@@ -231,10 +261,31 @@ def discover(hass: HomeAssistant) -> list[Machine]:
             integration=domain,
             device_id=device.id,
         )
-        machine.entities = match_roles(er.async_entries_for_device(ent_reg, device.id))
+        entries = list(er.async_entries_for_device(ent_reg, device.id))
+        if domain == "bambu_lab":
+            _bambu_sensors(machine, entries)
+            generated = re.fullmatch(rf"{re.escape(model)}_[A-Za-z0-9]{{10,}}", machine.name)
+            if not device.name_by_user and model and generated:
+                machine.name = model
+            # Extra targets and tool sensors must not be mistaken for chamber or ambient temperature.
+            entries = [
+                e
+                for e in entries
+                if not e.disabled_by
+                and e.entity_id not in machine.equipment.values()
+                and e.translation_key != "target_chamber_temp"
+            ]
+        machine.entities = match_roles(entries)
+        if domain == "bambu_lab":
+            for sensor in entries:
+                if sensor.domain == "sensor" and sensor.translation_key in ("bed_temp", "chamber_temp", "nozzle_temp"):
+                    machine.entities[sensor.translation_key.removesuffix("_temp")] = sensor.entity_id
         machines[device.id] = machine
     for device in subs:
         if (parent := machines.get(device.via_device_id or "")) is not None:
+            if parent.integration == "bambu_lab" and device.model == "Hotend Rack":
+                _bambu_sensors(parent, er.async_entries_for_device(ent_reg, device.id))
+                continue
             parent.sub_devices.append(device.id)
     return list(machines.values())
 
@@ -294,6 +345,36 @@ def number(state: State | None) -> float | None:
         return float(state.state)
     except (TypeError, ValueError):
         return None
+
+
+def rack_heads(hass: HomeAssistant, machine: Machine) -> list[dict[str, Any]]:
+    """Match counters to physical heads. Never persist or expose their serial numbers."""
+    heads = []
+    for key, entity in machine.equipment.items():
+        if not re.fullmatch(r"hotend_\d+", key):
+            continue
+        state = hass.states.get(entity)
+        if state is None or state.attributes.get("slot") is None:
+            continue
+        serial = str(state.attributes.get("serial") or "").strip()
+        ref = None
+        if state.state in ("mounted", "docked") and serial.strip("0") and serial.lower() not in ("unknown", "none"):
+            ref = uuid.uuid5(uuid.NAMESPACE_URL, f"workshop:{machine.id}:{serial}").hex
+        eid = machine.equipment.get(f"{key}_used_time")
+        usage = hass.states.get(eid) if eid else None
+        hours = number(usage)
+        if (
+            usage is None
+            or usage.attributes.get("unit_of_measurement", "h") != "h"
+            or not (hours is not None and isfinite(hours) and hours >= 0)
+        ):
+            hours = None
+        heads.append({"ref": ref, "slot": state.attributes["slot"], "hours": hours, "entity": entity})
+    counts = Counter(h["ref"] for h in heads)
+    for head in heads:
+        if counts[head["ref"]] > 1:
+            head["ref"] = None
+    return sorted(heads, key=lambda h: h["slot"])
 
 
 def normalise(text: str | None) -> str | None:
@@ -399,6 +480,8 @@ def snapshot(hass: HomeAssistant, machine: Machine, state: str) -> dict[str, Any
         "drawing": machine.settings.get("drawing") or None,
         "device_id": machine.device_id,
         "entities": dict(ents),
+        "equipment": dict(machine.equipment),
+        "heads": rack_heads(hass, machine),
         "state": state,
         "status_text": text("status"),
         "progress": None if progress is None else round(max(0.0, min(100.0, progress)), 1),

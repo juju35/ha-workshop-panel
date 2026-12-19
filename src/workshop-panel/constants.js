@@ -1,6 +1,6 @@
 // ── Constants ──
 // Kept equal to the integration's version (manifest.json, const.py): checked by validate.yml and release.yml.
-export const WORKSHOP_PANEL_VERSION = "1.1.1";
+export const WORKSHOP_PANEL_VERSION = "1.4.0";
 export const WS_ACCENT = "#2f7d73";
 export const WS_KINDS = ["printer", "resin", "laser", "cnc", "dryer", "extractor"];
 export const WS_MACHINE_KINDS = ["printer", "resin", "laser", "cnc"];

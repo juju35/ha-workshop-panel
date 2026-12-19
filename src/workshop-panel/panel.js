@@ -7,6 +7,56 @@ import { wsHeaderScene } from "./header.js";
 import { wsLocale, wsStrings, wsText } from "./language.js";
 import { WS_STYLES } from "./styles.js";
 
+// Never turn a control under a finger into a different action when telemetry changes.
+const wsNodeKey = (node) => {
+  if (node.nodeType !== 1) return node.nodeName;
+  const d = node.dataset;
+  return [node.nodeName, d.key ?? node.classList[0], d.action, d.machine, d.op, d.task, d.tab, d.period,
+    d.source, d.media, d.color, d.kind, d.form, d.camera, d.ref, node.getAttribute("name")].join("|");
+};
+
+function wsReconcile(parent, draft) {
+  let current = parent.firstChild;
+  for (const next of [...draft.childNodes]) {
+    const key = wsNodeKey(next);
+    if (current && wsNodeKey(current) !== key) {
+      let match = current.nextSibling;
+      while (match && wsNodeKey(match) !== key) match = match.nextSibling;
+      if (match) {
+        while (current !== match) {
+          const expired = current;
+          current = current.nextSibling;
+          expired.remove();
+        }
+      } else {
+        parent.insertBefore(next, current);
+        continue;
+      }
+    }
+    if (!current) {
+      parent.append(next);
+      continue;
+    }
+    if (!current.isEqualNode(next)) {
+      if (current.nodeType === 1) {
+        for (const attr of [...current.attributes]) {
+          if (!next.hasAttribute(attr.name)) current.removeAttribute(attr.name);
+        }
+        for (const attr of next.attributes) {
+          if (current.getAttribute(attr.name) !== attr.value) current.setAttribute(attr.name, attr.value);
+        }
+        wsReconcile(current, next);
+      } else current.nodeValue = next.nodeValue;
+    }
+    current = current.nextSibling;
+  }
+  while (current) {
+    const expired = current;
+    current = current.nextSibling;
+    expired.remove();
+  }
+}
+
 export class WorkshopPanel extends HTMLElement {
   constructor() {
     super();
@@ -21,12 +71,19 @@ export class WorkshopPanel extends HTMLElement {
     this.shadowRoot.addEventListener("click", (e) => this._onClick(e));
     this.shadowRoot.addEventListener("change", (e) => this._onChange(e));
     this.shadowRoot.addEventListener("input", (e) => this._onInput(e));
+    this.shadowRoot.addEventListener("submit", (e) => {
+      if (e.target.dataset.form === "reminder") {
+        e.preventDefault();
+        this._addReminder(e.target);
+      }
+    });
     this.addEventListener("scroll", () => this._onScroll(), { passive: true });
   }
 
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
+    if (this._stream) this._stream.hass = hass;
     this._strings = wsStrings(hass.language);
     this._locale = wsLocale(hass);
     if (first) this._subscribe();
@@ -48,12 +105,17 @@ export class WorkshopPanel extends HTMLElement {
   }
 
   disconnectedCallback() {
+    document.removeEventListener("visibilitychange", this._visibility);
+    this._releaseStream();
     this._resize?.disconnect();
     this._unsub?.then((unsub) => unsub()).catch(() => {});
     this._unsub = null;
   }
 
   connectedCallback() {
+    this._visibility ??= () => this._syncStream();
+    document.addEventListener("visibilitychange", this._visibility);
+    this._syncStream();
     if (this._hass && !this._unsub) this._subscribe();
     // The scene is laid out for the panel's width: drawn again when the width changes by more than 80 px.
     this._resize ??= new ResizeObserver(() => {
@@ -96,22 +158,44 @@ export class WorkshopPanel extends HTMLElement {
     return (this._view?.machines || []).filter((m) => !m.hidden);
   }
 
+  _updateContent(parent, html) {
+    if (!parent.ownerDocument) {
+      parent.innerHTML = html;
+      return;
+    }
+    const draft = parent.ownerDocument.createElement("template");
+    draft.innerHTML = html;
+    wsReconcile(parent, draft.content);
+  }
+
   _render(fromData = false) {
-    // A form being typed in is not redrawn under the user's fingers (its values would be lost).
-    if (fromData && this._typing()) {
+    // The settings editor can contain thousands of entity choices. Leave it alone while editing.
+    if (fromData && this._tab === "settings" && this._typing()) {
       this._renderTop();
       return;
     }
     const root = this.shadowRoot;
+    if (fromData && this._tab === "history" && root.querySelector(".history-results")) {
+      this._renderTop();
+      this._updateHistory();
+      return;
+    }
     const scroll = this.scrollTop;
-    root.innerHTML = `<style>${WS_STYLES}</style>${this._top()}<main class="tab-${this._tab}">${this._body()}</main>${this._dialog()}`;
+    const main = root.querySelector(`main.tab-${this._tab}`);
+    if (main && (fromData || this._tab !== "settings") && !!this._confirm === !!root.querySelector(".backdrop")) {
+      this._renderTop();
+      this._updateContent(main, this._body());
+    } else {
+      root.innerHTML = `<style>${WS_STYLES}</style>${this._top()}<main class="tab-${this._tab}">${this._body()}</main>${this._dialog()}`;
+      this._afterRender();
+    }
     this.scrollTop = scroll;
-    this._afterRender?.();
+    this._syncStream();
   }
 
   _renderTop() {
     const top = this.shadowRoot.querySelector(".top");
-    if (top) top.outerHTML = this._top();
+    if (top) this._updateContent(top, this._topContent());
     this._afterRender();
   }
 
@@ -147,6 +231,10 @@ export class WorkshopPanel extends HTMLElement {
   }
 
   _top() {
+    return `<div class="top">${this._topContent()}</div>`;
+  }
+
+  _topContent() {
     const machines = this._machines();
     const running = machines.filter((m) => WS_ACTIVE.includes(m.state));
     const alerts = this._view?.alerts || [];
@@ -178,7 +266,7 @@ export class WorkshopPanel extends HTMLElement {
     const icon = `<div class="icon">${wsIcon(WS_TABS[4].icon, 22, "#fbbf24")}<span class="icon-dot ${dotTone}"></span></div>`;
     const alertBtn = `<button class="round" data-action="alerts" aria-label="${wsEsc(this._t("alerts_button"))}">${wsIcon("M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0", 18, "currentColor")}${alerts.length ? `<span class="count">${alerts.length}</span>` : ""}</button>`;
     const scene = this._headerHidden() ? "" : `<header class="hdr${this._night ? " night" : ""}">${wsHeaderScene(machines, this._night, this.clientWidth || 1280)}<div class="bar-content">${menu}${icon}<div class="titles"><div class="title-row"><h1>${this._t("title")}</h1>${pill}</div><div class="chips">${chipHtml || `<span class="sub">${this._t("subtitle")}</span>`}</div></div><span class="grow"></span>${alertBtn}</div></header>`;
-    return `<div class="top">${scene}<nav class="tabs">${tabs}</nav><div class="compact${this._folded || this._headerHidden() ? " shown" : ""}">${menu}${icon}<strong class="ctitle">${this._t("title")}</strong>${this._narrow ? "" : pill}<span class="grow"></span><div class="pills">${WS_TABS.map((t) => `<a href="?tab=${t.id}" data-tab="${t.id}" class="pill-tab${t.id === this._tab ? " active" : ""}" aria-label="${wsEsc(this._t(`tab_${t.id}`))}">${wsIcon(t.icon, 17)}</a>`).join("")}</div></div></div>`;
+    return `${scene}<nav class="tabs">${tabs}</nav><div class="compact${this._folded || this._headerHidden() ? " shown" : ""}">${menu}${icon}<strong class="ctitle">${this._t("title")}</strong>${this._narrow ? "" : pill}<span class="grow"></span><div class="pills">${WS_TABS.map((t) => `<a href="?tab=${t.id}" data-tab="${t.id}" class="pill-tab${t.id === this._tab ? " active" : ""}" aria-label="${wsEsc(this._t(`tab_${t.id}`))}">${wsIcon(t.icon, 17)}</a>`).join("")}</div></div>`;
   }
 
   _afterRender() {
@@ -196,6 +284,10 @@ export class WorkshopPanel extends HTMLElement {
   }
 
   _setTab(tab) {
+    if (this._tab !== tab) {
+      this.scrollTop = 0;
+      this._folded = false;
+    }
     this._tab = tab;
     const url = new URL(location.href);
     url.searchParams.set("tab", tab);

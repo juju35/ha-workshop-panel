@@ -24,7 +24,7 @@ export class WorkshopMachines {
     const roles = Object.entries(m.entities)
       .map(([role, id]) => `<div class="erow"><span class="lbl">${this._roleLabel(role)}</span><code>${wsEsc(id)}</code></div>`)
       .join("");
-    return `<div class="split"><aside class="card side">${list}</aside><div class="detail"><section class="card flat">${this._fullCard(m)}</section><section class="card"><h2>${this._t("details")}</h2><div class="tiles">${[
+    return `<div class="split">${machines.length > 1 ? `<aside class="card side">${list}</aside>` : ""}<div class="detail"><section class="card flat">${this._fullCard(m)}</section><section class="card"><h2>${this._t("details")}</h2><div class="tiles">${[
       info(this._t("integration"), m.manual ? this._t("manual") : wsEsc(m.integration)),
       info(this._t("kind"), this._t(`kind_${m.kind}`)),
       info(this._t("model"), wsEsc([m.brand, m.model].filter(Boolean).join(" ") || "—")),

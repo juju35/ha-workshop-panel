@@ -162,6 +162,7 @@ def ws_machine_delete(hass: HomeAssistant, connection: websocket_api.ActiveConne
         vol.Required("type"): f"{k.DOMAIN}/task",
         vol.Required("op"): vol.In(("add", "done", "delete", "update")),
         vol.Optional("task"): str,
+        vol.Optional("head"): vol.Match(r"^[0-9a-f]{32}$"),
         vol.Optional("machine"): str,
         vol.Optional("name"): str,
         vol.Optional("every_hours"): OPTIONAL_NUMBER,
@@ -185,6 +186,9 @@ async def ws_task(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
         return
     try:
         await manager.async_task(msg["op"], payload)
+    except ValueError as err:
+        connection.send_error(msg["id"], "invalid", str(err))
+        return
     except KeyError as err:
         connection.send_error(msg["id"], "not_found", str(err))
         return

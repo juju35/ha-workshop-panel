@@ -8,7 +8,7 @@ from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.workshop.machines import all_machines
-from custom_components.workshop.materials import kg_price, loaded_units, stock
+from custom_components.workshop.materials import kg_price, link_trays, loaded_units, low_stock, stock
 
 
 async def test_ams_units(hass: HomeAssistant) -> None:
@@ -76,3 +76,89 @@ async def test_stock(hass: HomeAssistant) -> None:
     assert rows[1]["name"] == "eSun TPU" and rows[1]["pct"] == 31
     assert kg_price(rows, 20) == 24
     assert stock(hass, []) == []
+
+
+async def test_bambu_inventory_and_hotends_are_not_machines_or_trays(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(domain="bambu_lab")
+    entry.add_to_hass(hass)
+    devs = dr.async_get(hass)
+    reg = er.async_get(hass)
+
+    def device(model: str) -> dr.DeviceEntry:
+        return devs.async_get_or_create(
+            config_entry_id=entry.entry_id, identifiers={("bambu_lab", model)}, name=model, model=model
+        )
+
+    printer = device("H2C")
+    device("Filament Manager")
+    rack = device("Hotend Rack")
+    ams = device("AMS")
+    for sub in (rack, ams):
+        devs.async_update_device(sub.id, via_device_id=printer.id)
+    for dev, role, unique_id in [
+        (printer, "left_nozzle_temp", "test_left"),
+        (printer, "right_nozzle_temp", "test_right"),
+        (printer, "target_chamber_temp", "test_target"),
+        (printer, "chamber_temp", "test_chamber"),
+        (rack, "hotend_rack_hotend", "test_HotendRack_hotend_16"),
+        (rack, "hotend_rack_hotend_used_time", "test_HotendRack_hotend_16_used_time"),
+    ]:
+        reg.async_get_or_create(
+            "sensor", "bambu_lab", unique_id, device_id=dev.id, translation_key=role, suggested_object_id=unique_id
+        )
+    for domain, role, value in [("binary_sensor", "drying", "on"), ("sensor", "remaining_drying_time", "1.5")]:
+        entity = reg.async_get_or_create(domain, "bambu_lab", role, device_id=ams.id, translation_key=role)
+        hass.states.async_set(entity.entity_id, value, {"unit_of_measurement": "h"} if domain == "sensor" else {})
+    for dev, role in [(printer, "active_tray"), (rack, "hotend_rack_hotend"), (ams, "tray")]:
+        entity = reg.async_get_or_create("sensor", "bambu_lab", role, device_id=dev.id, translation_key=role)
+        hass.states.async_set(entity.entity_id, "PLA", {"type": "PLA", "color": "#eeeeee"})
+    for role, value in [("ams_temp", "22"), ("drying_temperature", "55")]:
+        entity = reg.async_get_or_create(
+            "sensor",
+            "bambu_lab",
+            role,
+            device_id=ams.id,
+            translation_key=role,
+            original_device_class="temperature",
+            suggested_object_id=role,
+        )
+        hass.states.async_set(entity.entity_id, value)
+    (machine,) = all_machines(hass, {})
+    assert machine.device_id == printer.id
+    assert machine.entities["chamber"] == "sensor.test_chamber"
+    assert machine.equipment["left_nozzle_temp"] == "sensor.test_left"
+    assert machine.equipment["right_nozzle_temp"] == "sensor.test_right"
+    assert machine.equipment["hotend_16"] == "sensor.test_hotendrack_hotend_16"
+    assert machine.equipment["hotend_16_used_time"] == "sensor.test_hotendrack_hotend_16_used_time"
+    assert rack.id not in machine.sub_devices
+    (unit,) = loaded_units(hass, machine)
+    assert unit["name"] == "AMS" and len(unit["slots"]) == 1
+    assert unit["temperature"] == 22
+    assert unit["drying"] == {"active": True, "minutes": 90, "target": 55}
+
+
+async def test_rfid_joins_only_unique_tags_and_preserves_zero(hass: HomeAssistant) -> None:
+    spools = [
+        {"id": 1, "rfid": "AA11", "remaining_g": 0, "total_g": 1000, "grams": 500},
+        {"id": 2, "rfid": "BB22", "remaining_g": 40, "total_g": 500},
+        {"id": 3, "rfid": "CC33", "remaining_g": 120, "remaining_pct": 12},
+        {"id": 4, "rfid": "CC33", "remaining_g": 240},
+        {"id": 5, "rfid": "0000"},
+        {"id": 6, "rfid": "DD44"},
+    ]
+    hass.states.async_set("sensor.inventory", "6", {"spools": spools})
+    tags = {}
+    rows = stock(hass, ["filament_manager"], tags)
+    slots = []
+    for i, tag in enumerate(["aa11", "BB22", "CC33", "0000", "DD44", "DD44"]):
+        entity_id = f"sensor.slot_{i}"
+        hass.states.async_set(entity_id, "PLA", {"tray_uuid": tag})
+        slots.append({"entity_id": entity_id, "empty": False})
+    views = [{"integration": "bambu_lab", "hidden": False, "units": [{"slots": slots}]}]
+    link_trays(hass, views, rows, tags)
+    assert [s.get("stock_index") for s in slots] == [0, 1, None, None, None, None]
+    assert (slots[0]["grams"], slots[0]["remain_pct"]) == (0, 0)
+    assert (slots[1]["grams"], slots[1]["remain_pct"]) == (40, 8)
+    assert rows[2]["pct"] == 12
+    assert [row["remaining_g"] for row in rows if low_stock(row, 100)] == [40]
+    assert "AA11" not in repr(rows) and "AA11" not in repr(views)

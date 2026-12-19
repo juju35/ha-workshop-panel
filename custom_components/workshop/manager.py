@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timedelta
+from math import isfinite
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -29,8 +30,8 @@ from .history import (
     suggest_tasks,
     task_status,
 )
-from .machines import Machine, all_machines, machine_state, number, snapshot
-from .materials import kg_price, loaded_units, stock
+from .machines import Machine, all_machines, machine_state, number, rack_heads, snapshot
+from .materials import TagIndex, kg_price, link_trays, loaded_units, low_stock, stock
 from .texts import notify_text
 
 _LOGGER = logging.getLogger(__name__)
@@ -100,6 +101,7 @@ class WorkshopManager:
 
     def _track(self) -> None:
         ids = {eid for m in self.machines for role, eid in m.entities.items() if role not in ("camera", "cover")}
+        ids.update(eid for m in self.machines for eid in m.equipment.values())
         if self._tracked:
             self._tracked()
         self._tracked = async_track_state_change_event(self.hass, sorted(ids), self._state_changed) if ids else None
@@ -112,7 +114,8 @@ class WorkshopManager:
             self.machines = all_machines(self.hass, options[k.CONF_MACHINES])
             self._rediscover = False
             self._track()
-        stock_rows = stock(self.hass, options[k.CONF_SOURCES])
+        tags: TagIndex = {}
+        stock_rows = stock(self.hass, options[k.CONF_SOURCES], tags)
         price_kg = kg_price(stock_rows, float(options[k.CONF_FILAMENT_PRICE]))
         views: list[dict[str, Any]] = []
         changed = False
@@ -146,6 +149,8 @@ class WorkshopManager:
             if not view["hidden"] and suggest_tasks(self.data, view, now):
                 changed = True
             views.append(view)
+        if tags:
+            link_trays(self.hass, views, stock_rows, tags)
         await self._automations(views, now)
         await self._notify_stock(stock_rows, options, now)
         self.view = self._build(views, stock_rows, options, now)
@@ -159,9 +164,15 @@ class WorkshopManager:
         jobs = self.data["jobs"]
         shown = [v for v in views if not v["hidden"]]
         names = {v["id"]: v["name"] for v in views}
-        tasks = [
-            task_status(t, self.data, now) | {"machine_name": names.get(t["machine"], "")} for t in self.data["tasks"]
-        ]
+        heads = {(v["id"], h["ref"]): h for v in views for h in v.get("heads", []) if h["ref"]}
+        tasks = []
+        for task in self.data["tasks"]:
+            head = heads.get((task["machine"], task.get("head")))
+            status = task_status(task, self.data, now, head)
+            status["machine_name"] = names.get(task["machine"], "")
+            if head:
+                status["slot"] = head["slot"]
+            tasks.append(status)
         low = float(options[k.CONF_LOW_STOCK_GRAMS])
         alerts = [
             {
@@ -179,6 +190,7 @@ class WorkshopManager:
                 "machine": t["machine"],
                 "name": t["machine_name"],
                 "task": t["id"],
+                "slot": t.get("slot"),
                 "key": t["key"],
                 "text": t["name"],
             }
@@ -186,6 +198,16 @@ class WorkshopManager:
             if t["state"] == "overdue"
         ]
         today = start_of_day(now)
+        starts = {
+            "today": today,
+            "hours24": now - timedelta(hours=24),
+            "week": last_days(now, 7),
+            "month": start_of_month(now),
+            "days30": last_days(now, 30),
+        }
+        # Send the same bounded set used for stats; a busy machine can exceed 100 jobs.
+        earliest = min(starts.values())
+        recent = [j for j in jobs if (end := dt_util.parse_datetime(j.get("end") or "")) and earliest <= end <= now]
         timeline = [j for j in jobs if (dt_util.parse_datetime(j.get("end") or "") or now) >= today]
         timeline += [{**j, "end": None, "result": "running"} for j in self.data["open"].values()]
         return {
@@ -196,15 +218,11 @@ class WorkshopManager:
             "machine_settings": options[k.CONF_MACHINES],
             "machines": views,
             "stock": stock_rows,
-            "low_stock": [r for r in stock_rows if r["remaining_g"] is not None and r["remaining_g"] < low],
-            "jobs": list(reversed(jobs[-100:])),
+            "low_stock": [r for r in stock_rows if low_stock(r, low)],
+            "jobs": list(reversed(recent)),
             "timeline": timeline,
-            "stats": {
-                "today": period_stats(jobs, today),
-                "week": period_stats(jobs, last_days(now, 7)),
-                "month": period_stats(jobs, start_of_month(now)),
-                "days30": period_stats(jobs, last_days(now, 30)),
-            },
+            "period_starts": {key: start.isoformat() for key, start in starts.items()},
+            "stats": {key: period_stats(recent, start) for key, start in starts.items()},
             "tasks": sorted(tasks, key=lambda t: -t["ratio"]),
             "alerts": alerts,
             "running": len([v for v in shown if v["state"] in k.ACTIVE_STATES]),
@@ -299,8 +317,9 @@ class WorkshopManager:
         sent = self.data.setdefault("low_sent", {})
         low = float(options[k.CONF_LOW_STOCK_GRAMS])
         for row in rows:
-            key = f"{row['source']}:{row['entity_id']}:{row['name']}"
-            if row["remaining_g"] is None or row["remaining_g"] >= low:
+            identity = row.get("spool_id") or row["name"]
+            key = f"{row['source']}:{row['entity_id']}:{identity}"
+            if not low_stock(row, low):
                 sent.pop(key, None)
                 continue
             last = dt_util.parse_datetime(sent.get(key) or "")
@@ -335,31 +354,50 @@ class WorkshopManager:
             raise ValueError(action)
         self._debounce.async_schedule_call()
 
+    def _head_hours(self, machine_id: str, ref: str) -> float:
+        machine = next((m for m in self.machines if m.id == machine_id), None)
+        if machine:
+            for head in rack_heads(self.hass, machine):
+                if head["ref"] == ref and head["hours"] is not None:
+                    return head["hours"]
+        raise ValueError("Head counter unavailable")
+
     async def async_task(self, op: str, payload: dict[str, Any]) -> None:
         now = dt_util.utcnow()
         tasks: list[dict[str, Any]] = self.data["tasks"]
         if op == "add":
-            tasks.append(
-                new_task(
-                    payload["machine"],
-                    None,
-                    payload.get("name") or "",
-                    payload.get("every_hours"),
-                    payload.get("every_jobs"),
-                    payload.get("every_days"),
-                    self.data,
-                    now,
-                )
+            mid = payload["machine"]
+            ref = payload.get("head")
+            hours = payload.get("every_hours")
+            task = new_task(
+                mid,
+                "check_nozzle" if ref else None,
+                payload.get("name") or "",
+                hours,
+                payload.get("every_jobs"),
+                payload.get("every_days"),
+                self.data,
+                now,
             )
+            if ref:
+                if not hours or not isfinite(hours) or hours <= 0 or task["every_jobs"] or task["every_days"]:
+                    raise ValueError("Expected a positive interval in hours")
+                if any(t.get("head") == ref and t["machine"] == mid for t in tasks):
+                    raise ValueError("Head already tracked")
+                task.update(head=ref, hours_at=self._head_hours(mid, ref))
+            tasks.append(task)
         else:
             task = next((t for t in tasks if t["id"] == payload["id"]), None)
             if task is None:
                 raise KeyError(payload["id"])
             if op == "done":
-                mark_done(task, self.data, now)
+                hours = self._head_hours(task["machine"], task["head"]) if task.get("head") else None
+                mark_done(task, self.data, now, hours)
             elif op == "delete":
                 tasks.remove(task)
             elif op == "update":
+                if task.get("head"):
+                    raise ValueError("Head reminders require a new baseline")
                 for key in ("name", "every_hours", "every_jobs", "every_days"):
                     if key in payload:
                         task[key] = payload[key]

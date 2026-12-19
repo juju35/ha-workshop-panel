@@ -120,6 +120,26 @@ def test_tasks() -> None:
     assert task_status(plate, data, NOW)["state"] == "ok"
 
 
+def test_head_interval_uses_its_own_meter_and_rejects_missing_or_reset_readings() -> None:
+    data = {"hours": {"h2c": 900 * 3600}, "job_counts": {}}
+    task = {
+        "machine": "h2c",
+        "head": "head-a",
+        "hours_at": 33.5,
+        "every_hours": 10,
+        "done_at": NOW.isoformat(),
+    }
+    for head in (None, {"ref": "head-b", "hours": 55}, {"ref": "head-a", "hours": 0}):
+        assert task_status(task, data, NOW, head)["state"] == "offline"
+    head = {"ref": "head-a", "hours": 42}
+    assert task_status(task, data, NOW, head)["left"] == 1.5
+    head["hours"] = 43.5
+    assert task_status(task, data, NOW, head)["state"] == "overdue"
+    mark_done(task, data, NOW, head["hours"])
+    assert task_status(task, data, NOW, head)["left"] == 10
+    assert task["hours_at"] == 43.5
+
+
 def test_period_stats() -> None:
     jobs = [
         {

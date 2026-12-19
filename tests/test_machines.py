@@ -14,6 +14,7 @@ from custom_components.workshop.machines import (
     machine_state,
     manual_machine,
     normalise,
+    rack_heads,
     snapshot,
 )
 
@@ -49,6 +50,26 @@ def _printer(
             device_id=dev.id,
         )
     return dev
+
+
+async def test_rack_follows_unique_physical_heads(hass: HomeAssistant) -> None:
+    machine = Machine(id="h2c", name="H2C", kind=k.KIND_PRINTER)
+
+    def put(slot: int, serial: str, hours: str) -> None:
+        key = f"hotend_{slot + 15}"
+        machine.equipment[key] = f"sensor.head_{slot}"
+        machine.equipment[f"{key}_used_time"] = f"sensor.hours_{slot}"
+        hass.states.async_set(f"sensor.head_{slot}", "docked", {"serial": serial, "slot": slot})
+        hass.states.async_set(f"sensor.hours_{slot}", hours, {"unit_of_measurement": "h"})
+
+    put(1, "alpha", "0")
+    first = rack_heads(hass, machine)[0]
+    assert first["hours"] == 0 and first["ref"]
+    put(2, "alpha", "10")
+    assert not any(h["ref"] for h in rack_heads(hass, machine))
+    put(1, "beta", "unavailable")
+    a, b = rack_heads(hass, machine)
+    assert a["hours"] is None and b["ref"] == first["ref"] and b["hours"] == 10
 
 
 async def test_found_printer_and_roles(hass: HomeAssistant) -> None:

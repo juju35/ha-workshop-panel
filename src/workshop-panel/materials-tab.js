@@ -4,13 +4,30 @@ import { wsEsc, wsMass, wsNum } from "./format.js";
 export class WorkshopMaterials {
   _allSpools() {
     const rows = [];
+    const stock = this._view.stock;
+    const loaded = new Set();
     for (const m of this._machines())
       for (const u of m.units)
         u.slots.forEach((s, i) => {
           if (s.empty) return;
-          rows.push({ source: "ams", name: s.name || s.material, vendor: "", material: s.material, color: s.color, remaining_g: s.grams, pct: s.remain_pct, place: `${u.name || m.name} · ${i + 1}`, loaded: true });
+          const item = stock[s.stock_index];
+          if (item) loaded.add(s.stock_index);
+          rows.push({
+            source: item?.source || "ams",
+            name: item?.name || s.name || s.material,
+            vendor: item?.vendor || "",
+            material: item?.material || s.material,
+            color: item?.color || s.color,
+            remaining_g: item?.remaining_g ?? s.grams,
+            pct: item?.pct ?? s.remain_pct,
+            place: `${u.name || m.name} · ${i + 1}`,
+            loaded: true,
+            inAms: !s.external,
+          });
         });
-    for (const r of this._view.stock) rows.push({ ...r, place: r.location || this._t(`source_${r.source}`), loaded: false });
+    stock.forEach((r, i) => {
+      if (!loaded.has(i)) rows.push({ ...r, place: r.location || this._t(`source_${r.source}`), loaded: false });
+    });
     return rows;
   }
 
@@ -20,16 +37,34 @@ export class WorkshopMaterials {
     const materials = [...new Set(all.map((r) => r.material).filter(Boolean))].sort();
     const colors = [...new Set(all.map((r) => r.color).filter(Boolean))].slice(0, 24);
     const q = ui.search.trim().toLowerCase();
-    const rows = all.filter(
+    const candidates = all.filter(
       (r) =>
-        (ui.source === "all" || r.source === ui.source) &&
         (!ui.material || r.material === ui.material) &&
         (!ui.color || r.color === ui.color) &&
         (!q || `${r.name} ${r.vendor} ${r.material} ${r.place}`.toLowerCase().includes(q)),
     );
+    // Location and inventory source are independent: an RFID-linked spool belongs to both.
+    const filters = new Map([["all", candidates]]);
+    if (all.some((r) => r.loaded) || ["ams", "outside"].includes(ui.source)) {
+      filters.set("ams", candidates.filter((r) => r.inAms));
+      filters.set("outside", candidates.filter((r) => !r.inAms));
+    }
+    if (all.some((r) => r.remaining_g === 0) || ui.source === "empty") {
+      filters.set("empty", candidates.filter((r) => r.remaining_g === 0));
+    }
+    for (const source of new Set(all.map((r) => r.source))) {
+      if (source !== "ams") filters.set(source, candidates.filter((r) => r.source === source));
+    }
+    const selected = filters.has(ui.source) ? ui.source : "all";
+    const rows = filters.get(selected);
     const total = rows.reduce((n, r) => n + (r.remaining_g || 0), 0);
-    const sources = ["all", ...new Set(all.map((r) => r.source))]
-      .map((s) => `<button class="fpill${ui.source === s ? " on" : ""}" data-action="source" data-source="${s}">${s === "all" ? this._t("all") : this._t(`source_${s}`)}</button>`)
+    const bambuOnly = this._machines().every((m) => !m.units.length || m.integration === "bambu_lab");
+    const sources = [...filters]
+      .map(([s, items]) => {
+        const key = s === "all" || s === "empty" ? s : `source_${s}`;
+        const label = s === "ams" && bambuOnly ? "AMS" : this._t(key);
+        return `<button class="fpill${selected === s ? " on" : ""}" data-action="source" data-source="${wsEsc(s)}" aria-pressed="${selected === s}">${wsEsc(label)} · ${wsNum(items.length, this._locale)}</button>`;
+      })
       .join("");
     const dots = colors
       .map((c) => `<button class="cdot${ui.color === c ? " on" : ""}" style="background:${wsEsc(c)}" data-action="color" data-color="${wsEsc(c)}" aria-label="${wsEsc(c)}" aria-pressed="${ui.color === c}"></button>`)
@@ -64,10 +99,7 @@ export class WorkshopMaterials {
     this._ui.search = el.value;
     clearTimeout(this._searchTimer);
     this._searchTimer = setTimeout(() => {
-      this._render();
-      const input = this.shadowRoot.querySelector('[data-input="search"]');
-      input?.focus();
-      input?.setSelectionRange(input.value.length, input.value.length);
+      if (this._tab === "materials") this._render();
     }, 250);
   }
 }

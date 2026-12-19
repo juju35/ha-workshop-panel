@@ -1,16 +1,84 @@
 // ── Upkeep tab: the tasks of each machine, how far they are, marked done in one click; a task added by hand ──
 import { wsDay, wsEsc, wsNum } from "./format.js";
 
-const WS_TASK_TONE = { overdue: "bad", soon: "warn", ok: "ok" };
+const WS_TASK_TONE = { overdue: "bad", soon: "warn", ok: "ok", offline: "idle" };
 
 export class WorkshopUpkeep {
   _taskName(t) {
-    return t.key ? this._t(`task_${t.key}`) : t.name || "—";
+    const name = t.key ? this._t(`task_${t.key}`) : t.name || "—";
+    return t.slot != null ? `${name} #${t.slot}` : t.head ? `${name} · ${t.name}` : name;
   }
 
   _taskWhen(t) {
-    const n = wsNum(Math.abs(t.left), this._locale, t.unit === "hours" ? 0 : 0);
+    if (t.left == null) return this._t("state_offline");
+    const n = wsNum(Math.abs(t.left), this._locale, t.unit === "hours" && !Number.isInteger(t.left) ? 1 : 0);
     return this._t(`${t.left < 0 ? "late" : "left"}_${t.unit}`, { n });
+  }
+
+  _taskButtons(t, available = true) {
+    const done = available ? `<button class="btn small" data-action="task_done" data-task="${t.id}">${this._t("mark_done")}</button>` : "";
+    return `${done}<button class="btn small ghost" data-action="task_delete" data-task="${t.id}" aria-label="${wsEsc(this._t("delete"))}">✕</button>`;
+  }
+
+  _reminderForm(m, ref, label, head = false) {
+    const units = head ? ["hours"] : ["days", "jobs", "hours"];
+    const choices = units.map((u) => `<option value="every_${u}">${this._t(`every_${u}`)}</option>`).join("");
+    const unit = head ? `<span class="lbl small">${this._t("every_hours")}</span>` : `<select name="unit">${choices}</select>`;
+    return `<form class="reminder" data-form="reminder" data-machine="${wsEsc(m.id)}" data-ref="${wsEsc(ref)}" data-label="${wsEsc(label)}" data-head="${head}">
+      <label>${unit}<input aria-label="${wsEsc(label)}" name="interval" type="number" required min="1" step="1" inputmode="numeric"></label>
+      <div class="row wrap"><button type="submit" class="btn small primary">${this._t("add")}</button><button type="button" class="btn small ghost" data-action="remind">${this._t("cancel")}</button></div></form>`;
+  }
+
+  _rackUpkeep(m, tasks) {
+    if (!m.heads?.length) return "";
+    const open = this._ui.reminder?.machine === m.id ? this._ui.reminder.ref : null;
+    const button = (ref, label) => `<button class="btn small" data-action="remind" data-machine="${wsEsc(m.id)}" data-ref="${wsEsc(ref)}" aria-expanded="${open === ref}">${wsEsc(label)}</button>`;
+    const heads = m.heads.map(({ entity, ref, slot, hours }) => {
+      const state = this._hass.states[entity];
+      const status = state ? this._hass.formatEntityState?.(state) || state.state : this._t("state_offline");
+      const diameter = state?.attributes.nozzle_diameter;
+      const detail = [diameter ? `${wsNum(diameter, this._locale, 1)} mm` : "", `${wsNum(hours, this._locale, 2)} h`].filter(Boolean).join(" · ");
+      const task = ref && tasks.find((t) => t.machine === m.id && t.head === ref);
+      let action = "";
+      if (task) {
+        action = `<span class="pill ${WS_TASK_TONE[task.state]}">${wsEsc(this._taskWhen(task))}</span><div class="row wrap">${this._taskButtons(task, hours != null)}</div>`;
+      } else if (ref && hours != null) {
+        action = open === ref ? this._reminderForm(m, ref, `#${slot}`, true) : button(ref, this._t("track_head"));
+      }
+      return `<div class="tile tool${state?.state === "mounted" ? " active" : ""}" data-key="${wsEsc(ref || entity)}"><strong>#${wsEsc(slot)} · ${wsEsc(status)}</strong><span class="lbl">${detail}</span>${action}</div>`;
+    }).join("");
+    const labels = { filter: this._t("task_replace_filter"), cutter: this._t("task_replace_cutter"), ams: `${this._t("task_replace_desiccant")} · AMS` };
+    const shortcuts = Object.entries(labels).map(([ref, label]) => button(ref, `+ ${label}`)).join("");
+    const total = this._hass.states[m.equipment?.total_usage_hours];
+    const usage = total && Number.isFinite(Number(total.state)) ? ` · ${wsNum(total.state, this._locale, 2)} ${wsEsc(total.attributes.unit_of_measurement || "h")}` : "";
+    return `<section class="card rack-care" data-key="rack-${wsEsc(m.id)}"><h2>${wsEsc(m.name)} · Hotend Rack${usage}</h2><div class="heads">${heads}</div>
+      <div class="row wrap">${shortcuts}</div>${Object.hasOwn(labels, open) ? this._reminderForm(m, open, labels[open]) : ""}</section>`;
+  }
+
+  _do_remind(el) {
+    const { machine, ref } = el.dataset;
+    const old = this._ui.reminder;
+    this._ui.reminder = !ref || (old?.ref === ref && old.machine === machine) ? null : { machine, ref };
+    this._render();
+    this.shadowRoot.querySelector(".reminder input")?.focus();
+  }
+
+  async _addReminder(form) {
+    const { machine, ref, label, head } = form.dataset;
+    const data = new FormData(form);
+    const interval = Number(data.get("interval"));
+    if (!Number.isInteger(interval) || interval < 1 || this._savingReminder) return;
+    const args = head === "true" ? { head: ref, every_hours: interval } : { [data.get("unit")]: interval };
+    this._savingReminder = true;
+    const selected = this._ui.reminder;
+    try {
+      if (await this._task({ op: "add", machine, name: label, ...args }) && selected === this._ui.reminder) {
+        this._ui.reminder = null;
+        if (this._tab === "upkeep") this._render();
+      }
+    } finally {
+      this._savingReminder = false;
+    }
   }
 
   _upkeepTab() {
@@ -19,15 +87,17 @@ export class WorkshopUpkeep {
     const ids = new Set(machines.map((m) => m.id));
     const sel = this._ui.upkeepMachine;
     const shown = tasks.filter((t) => ids.has(t.machine) && (sel === "all" || t.machine === sel));
-    const count = (state) => tasks.filter((t) => ids.has(t.machine) && t.state === state).length;
+    const count = (state) => shown.filter((t) => t.state === state).length;
     const kpi = (label, n, tone) => `<div class="kpi"><span class="kicon ${tone}">${wsNum(n, this._locale)}</span><span class="lbl">${label}</span></div>`;
-    const filter = ["all", ...machines.filter((m) => tasks.some((t) => t.machine === m.id)).map((m) => m.id)]
+    const filter = ["all", ...machines.map((m) => m.id)]
       .map((id) => `<button class="fpill${sel === id ? " on" : ""}" data-action="upkeep_machine" data-machine="${id}">${id === "all" ? this._t("all") : wsEsc(machines.find((m) => m.id === id)?.name)}</button>`)
       .join("");
+    const racks = machines.filter((m) => sel === "all" || sel === m.id).map((m) => this._rackUpkeep(m, shown)).join("");
     const rows = shown
+      .filter((t) => !t.head || t.slot == null)
       .map(
         (t) =>
-          `<div class="task"><div class="grow2"><strong>${wsEsc(this._taskName(t))}</strong><div class="lbl">${wsEsc(t.machine_name)}</div></div><div class="grow"><div class="bar"><div class="${WS_TASK_TONE[t.state]}" style="width:${Math.min(100, t.ratio * 100)}%"></div></div><span class="lbl small">${wsEsc(this._taskWhen(t))}</span></div><span class="pill ${WS_TASK_TONE[t.state]}">${this._t(`upkeep_${t.state}`)}</span><button class="btn small" data-action="task_done" data-task="${t.id}">${this._t("mark_done")}</button><button class="btn small ghost" data-action="task_delete" data-task="${t.id}" aria-label="${wsEsc(this._t("delete"))}">✕</button></div>`,
+          `<div class="task" data-key="${t.id}"><div class="grow2"><strong>${wsEsc(this._taskName(t))}</strong><div class="lbl">${wsEsc(t.machine_name)}</div></div><div class="grow"><div class="bar"><div class="${WS_TASK_TONE[t.state]}" style="width:${Math.min(100, t.ratio * 100)}%"></div></div><span class="lbl small">${wsEsc(this._taskWhen(t))}</span></div><span class="pill ${WS_TASK_TONE[t.state]}">${this._t(t.state === "offline" ? "state_offline" : `upkeep_${t.state}`)}</span>${this._taskButtons(t, !t.head)}</div>`,
       )
       .join("");
     const recent = shown
@@ -39,7 +109,7 @@ export class WorkshopUpkeep {
       .join("");
     const options = machines.map((m) => `<option value="${m.id}" ${sel === m.id ? "selected" : ""}>${wsEsc(m.name)}</option>`).join("");
     const form = `<section class="card"><h2>${this._t("add_task")}</h2><form class="form" data-form="task"><label><span class="lbl small">${this._t("col_machine")}</span><select name="machine">${options}</select></label><label class="grow2"><span class="lbl small">${this._t("task_name")}</span><input name="name" required></label><label><span class="lbl small">${this._t("every_hours")}</span><input name="every_hours" type="number" min="0" step="any"></label><label><span class="lbl small">${this._t("every_jobs")}</span><input name="every_jobs" type="number" min="0" step="1"></label><label><span class="lbl small">${this._t("every_days")}</span><input name="every_days" type="number" min="0" step="1"></label><button class="btn primary" data-action="task_add" type="button">${this._t("add")}</button></form></section>`;
-    return `<section class="card kpis">${kpi(this._t("upkeep_overdue"), count("overdue"), "bad")}${kpi(this._t("upkeep_soon"), count("soon"), "warn")}${kpi(this._t("upkeep_ok"), count("ok"), "ok")}</section><div class="row wrap">${filter}</div><section class="card"><h2>${this._t("todo")}</h2>${rows || `<p class="lbl">${this._t("no_tasks")}</p>`}</section>${recent ? `<section class="card"><h2>${this._t("recently_done")}</h2>${recent}</section>` : ""}${form}`;
+    return `<section class="card kpis">${kpi(this._t("upkeep_overdue"), count("overdue"), "bad")}${kpi(this._t("upkeep_soon"), count("soon"), "warn")}${kpi(this._t("upkeep_ok"), count("ok"), "ok")}</section>${machines.length > 1 ? `<div class="row wrap">${filter}</div>` : ""}${racks}<section class="card" data-key="todo"><h2>${this._t("todo")}</h2>${rows || `<p class="lbl">${this._t("no_tasks")}</p>`}</section>${recent ? `<section class="card" data-key="recent"><h2>${this._t("recently_done")}</h2>${recent}</section>` : ""}${form}`;
   }
 
   _do_upkeep_machine(el) {
@@ -50,8 +120,10 @@ export class WorkshopUpkeep {
   async _task(msg) {
     try {
       await this._ws({ type: "workshop/task", ...msg });
+      return true;
     } catch (err) {
       this._toast(err.message || String(err));
+      return false;
     }
   }
 

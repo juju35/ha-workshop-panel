@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from typing import Any
 
@@ -9,7 +10,21 @@ from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
-from .machines import Machine, number
+from .machines import Machine, _minutes, number
+
+TagIndex = dict[str, int | None]
+
+
+def _tag(value: Any) -> str:
+    """Compare Bambu tray UUIDs and inventory RFID values, ignoring placeholder tags."""
+    tag = str(value or "").strip().replace("-", "").upper()
+    return tag if tag.strip("0") and tag not in {"UNKNOWN", "NONE", "UNAVAILABLE"} else ""
+
+
+def low_stock(row: dict[str, Any], threshold: float) -> bool:
+    """A depleted spool is empty, not a nearly empty spool."""
+    grams = row["remaining_g"]
+    return grams is not None and 0 < grams < threshold
 
 
 def _color(value: Any) -> str | None:
@@ -36,16 +51,19 @@ def tray(state: State) -> dict[str, Any] | None:
     material = a.get("type") or a.get("material") or a.get("filament_type")
     if a.get("color") is None and material is None:
         return None
-    empty = bool(a.get("empty")) or (material in (None, "", "Empty") and not a.get("color"))
+    empty = bool(a.get("empty")) or state.state == "Empty" or (material in (None, "", "Empty") and not a.get("color"))
     remain = _pct(a.get("remain", a.get("remaining_percent")))
+    grams = _float(a.get("remaining_weight_g"))
+    if grams is None and a.get("unit_of_measurement") == "g":
+        grams = number(state)
     return {
         "entity_id": state.entity_id,
         "name": a.get("name") or a.get("filament_name") or material or "",
         "material": material or "",
         "color": _color(a.get("color") or a.get("color_hex")),
         "remain_pct": remain,
-        "grams": number(state) if state.attributes.get("unit_of_measurement") == "g" else None,
-        "active": bool(a.get("active") or a.get("in_use")),
+        "grams": grams if grams is not None and grams >= 0 else None,
+        "active": bool(a.get("active") or a.get("in_use") or a.get("in_extruder")),
         "empty": empty,
     }
 
@@ -61,20 +79,63 @@ def loaded_units(hass: HomeAssistant, machine: Machine) -> list[dict[str, Any]]:
         device = dev_reg.async_get(device_id)
         slots: list[dict[str, Any]] = []
         temperature = humidity = None
+        sensors: dict[str, str] = {}
+        drying: dict[str, Any] = {}
         for entry in sorted(er.async_entries_for_device(ent_reg, device_id), key=lambda e: e.entity_id):
             state = hass.states.get(entry.entity_id)
-            if state is None or entry.domain != "sensor":
+            if state is None:
+                continue
+            if entry.platform == "bambu_lab" and entry.translation_key == "drying":
+                if state.state in ("on", "off"):
+                    drying["active"] = state.state == "on"
+                continue
+            if entry.domain != "sensor":
+                continue
+            if entry.platform == "bambu_lab":
+                if entry.translation_key == "remaining_drying_time":
+                    drying["minutes"] = _minutes(state)
+                elif entry.translation_key == "drying_temperature":
+                    drying["target"] = number(state)
+            # Only actual trays carry filament. The active-tray mirror, hotends and
+            # extruder sensors also have material attributes. A drying target is
+            # not a measurement of the AMS enclosure.
+            if entry.platform == "bambu_lab" and entry.translation_key not in {
+                None,
+                "tray",
+                "external_spool",
+                "ams_temp",
+                "humidity",
+            }:
                 continue
             dc = entry.device_class or entry.original_device_class
             if device_id != machine.device_id and dc == "humidity":
                 humidity = number(state)
+                sensors["humidity"] = entry.entity_id
             elif device_id != machine.device_id and dc == "temperature":
                 temperature = number(state)
+                sensors["temperature"] = entry.entity_id
             elif (slot := tray(state)) is not None:
+                if entry.translation_key == "external_spool":
+                    if slot["empty"]:
+                        continue
+                    slot["external"] = True
                 slots.append(slot)
         if slots:
             name = (device.name_by_user or device.name) if device and device_id != machine.device_id else None
-            units.append({"name": name, "temperature": temperature, "humidity": humidity, "slots": slots})
+            if (
+                device
+                and not device.name_by_user
+                and machine.integration == "bambu_lab"
+                and (match := re.search(r"(?:^|_)AMS_(\d+)$", name or "", re.IGNORECASE))
+            ):
+                name = f"AMS {match[1]}"
+            unit = {"name": name, "temperature": temperature, "humidity": humidity, "slots": slots}
+            unit["sensors"] = sensors
+            if "active" in drying:
+                unit["drying"] = drying
+            units.append(unit)
+    if machine.integration == "bambu_lab":
+        units.sort(key=lambda u: int(m[1]) if (m := re.fullmatch(r"AMS (\d+)", u["name"] or "")) else 10000)
     return units
 
 
@@ -116,30 +177,42 @@ def _float(value: Any) -> float | None:
 def _filament_manager(states: Iterable[State]) -> list[dict[str, Any]]:
     """Rows of a `spools` list attribute (the Filament Manager add-on, the Bambu Lab inventory sensor)."""
     rows = []
-    seen: set[str] = set()
+    seen: set[tuple[str, str, str]] = set()
     for state in states:
         spools = state.attributes.get("spools")
         if state.domain != "sensor" or not isinstance(spools, list) or "low_stock" in state.entity_id:
             continue
-        for spool in spools:
+        for position, spool in enumerate(spools):
             if not isinstance(spool, dict):
                 continue
-            key = str(spool.get("id") or spool.get("rfid") or (spool.get("name"), spool.get("color")))
+            tag = _tag(spool.get("rfid"))
+            # Identical colours and materials are not proof of identity.
+            if spool.get("id") is not None:
+                key = (state.entity_id, "id", str(spool["id"]))
+            elif tag:
+                key = (state.entity_id, "tag", tag)
+            else:
+                key = (state.entity_id, "position", str(position))
             if key in seen:
                 continue
             seen.add(key)
+            remaining = next(
+                (spool[k] for k in ("remaining_g", "current_weight_g", "grams") if spool.get(k) is not None),
+                None,
+            )
             rows.append(
                 {
                     "source": "filament_manager",
                     "entity_id": state.entity_id,
+                    "_tag": tag,
+                    "spool_id": spool.get("id"),
                     "name": spool.get("name") or " ".join(str(spool.get(x) or "") for x in ("brand", "type")).strip(),
                     "vendor": spool.get("brand") or spool.get("vendor") or "",
                     "material": spool.get("type") or spool.get("material") or "",
                     "color": _color(spool.get("color") or spool.get("color_hex")),
-                    "remaining_g": _float(
-                        spool.get("remaining_g") or spool.get("current_weight_g") or spool.get("grams")
-                    ),
-                    "initial_g": _float(spool.get("initial_g") or spool.get("weight_g")),
+                    "remaining_g": _float(remaining),
+                    "initial_g": _float(spool.get("total_g") or spool.get("initial_g") or spool.get("weight_g")),
+                    "pct": _pct(spool.get("remaining_pct")),
                     "price": _float(spool.get("price")),
                     "location": spool.get("location") or "",
                 }
@@ -147,7 +220,7 @@ def _filament_manager(states: Iterable[State]) -> list[dict[str, Any]]:
     return rows
 
 
-def stock(hass: HomeAssistant, sources: Iterable[str]) -> list[dict[str, Any]]:
+def stock(hass: HomeAssistant, sources: Iterable[str], tags: TagIndex | None = None) -> list[dict[str, Any]]:
     """The spools in stock from the sources turned on."""
     sources = set(sources)
     states = hass.states.async_all("sensor")
@@ -156,10 +229,40 @@ def stock(hass: HomeAssistant, sources: Iterable[str]) -> list[dict[str, Any]]:
         rows += _spoolman(states, er.async_get(hass))
     if "filament_manager" in sources:
         rows += _filament_manager(states)
-    for row in rows:
+    for index, row in enumerate(rows):
+        # Only the row index travels to the browser. Never expose a raw RFID.
+        tag = row.pop("_tag", None)
+        if tag and tags is not None:
+            tags[tag] = index if tag not in tags else None
         initial, remaining = row["initial_g"], row["remaining_g"]
-        row["pct"] = round(100 * remaining / initial, 1) if initial and remaining is not None else None
+        if row.get("pct") is None:
+            row["pct"] = _pct(round(100 * remaining / initial, 1)) if initial and remaining is not None else None
     return rows
+
+
+def link_trays(hass: HomeAssistant, views: list[dict[str, Any]], rows: list[dict[str, Any]], tags: TagIndex) -> None:
+    """Link only unambiguous one-to-one Bambu matches within this refresh."""
+    matches: dict[int, dict[str, Any] | None] = {}
+    for view in views:
+        if view["integration"] != "bambu_lab" or view["hidden"]:
+            continue
+        for unit in view["units"]:
+            for slot in unit["slots"]:
+                state = hass.states.get(slot["entity_id"])
+                if slot["empty"] or state is None or state.state in ("unknown", "unavailable"):
+                    continue
+                index = tags.get(_tag(state.attributes.get("tray_uuid")))
+                if index is not None:
+                    matches[index] = slot if index not in matches else None
+    for index, slot in matches.items():
+        if slot is None:
+            continue
+        row = rows[index]
+        slot["stock_index"] = index
+        if row["remaining_g"] is not None:
+            slot["grams"] = row["remaining_g"]
+        if row["pct"] is not None:
+            slot["remain_pct"] = row["pct"]
 
 
 def kg_price(rows: list[dict[str, Any]], default: float) -> float:

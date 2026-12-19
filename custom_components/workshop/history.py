@@ -172,12 +172,19 @@ def new_task(
     }
 
 
-def task_status(task: dict[str, Any], data: dict[str, Any], now: datetime) -> dict[str, Any]:
+def task_status(
+    task: dict[str, Any], data: dict[str, Any], now: datetime, head: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """How far a task is towards its due point (1 = due), what is left, and its state."""
     mid = task["machine"]
     ratios: list[tuple[float, str, float]] = []
     if task.get("every_hours"):
-        used = data["hours"].get(mid, 0) / 3600 - task["hours_at"]
+        hours = data["hours"].get(mid, 0) / 3600
+        if task.get("head"):
+            hours = head["hours"] if head and head["ref"] == task["head"] else None
+            if hours is None or hours < task["hours_at"]:
+                return {**task, "ratio": 0, "unit": "hours", "left": None, "state": "offline"}
+        used = hours - task["hours_at"]
         ratios.append((used / task["every_hours"], "hours", task["every_hours"] - used))
     if task.get("every_jobs"):
         used = data["job_counts"].get(mid, 0) - task["jobs_at"]
@@ -191,10 +198,12 @@ def task_status(task: dict[str, Any], data: dict[str, Any], now: datetime) -> di
     return {**task, "ratio": round(ratio, 3), "unit": unit, "left": round(left, 1), "state": state}
 
 
-def mark_done(task: dict[str, Any], data: dict[str, Any], now: datetime) -> None:
+def mark_done(task: dict[str, Any], data: dict[str, Any], now: datetime, head_hours: float | None = None) -> None:
+    if task.get("head") and head_hours is None:
+        raise ValueError("Head counter unavailable")
     task["log"] = [*task.get("log", []), task["done_at"]][-10:]
     task["done_at"] = now.isoformat()
-    task["hours_at"] = data["hours"].get(task["machine"], 0) / 3600
+    task["hours_at"] = head_hours if task.get("head") else data["hours"].get(task["machine"], 0) / 3600
     task["jobs_at"] = data["job_counts"].get(task["machine"], 0)
 
 

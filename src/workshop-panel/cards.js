@@ -4,20 +4,52 @@ import { drawingSvg } from "./drawings.js";
 import { wsEnd, wsEsc, wsIcon, wsMass, wsNum, wsTime } from "./format.js";
 
 export class WorkshopCards {
-  // The camera picture (refreshed at each update), or the machine's drawing when it has none.
+  // The live player belongs to the host, not the shadow tree replaced on each update.
   _media(m) {
     const cam = m.camera && this._hass.states[m.camera];
     const cover = m.cover && this._hass.states[m.cover];
-    const which = this._ui.media?.[m.id] || "camera";
-    const src = which === "model" && cover ? cover.attributes.entity_picture : cam?.attributes?.entity_picture;
+    const which = cover && (!cam || this._ui.media?.[m.id] === "model") ? "model" : "camera";
+    const src = which === "model" ? cover.attributes.entity_picture : cam?.attributes?.entity_picture;
     const toggle =
       cam && cover
         ? `<div class="seg"><button class="${which === "camera" ? "on" : ""}" data-action="media" data-machine="${m.id}" data-media="camera">${this._t("camera")}</button><button class="${which === "model" ? "on" : ""}" data-action="media" data-machine="${m.id}" data-media="model">${this._t("model")}</button></div>`
         : "";
-    const inner = src
+    const fallback = src
       ? `<img class="cam" alt="${wsEsc(m.name)}" src="${wsEsc(`${src}${src.includes("?") ? "&" : "?"}t=${Math.floor(Date.now() / 10000)}`)}">`
       : `<div class="art">${drawingSvg(m, 'width="70%" height="80%"', WS_ACTIVE.includes(m.state))}</div>`;
+    const live = which === "camera" && cam && m.camera.startsWith("camera.") && cam.state !== "unavailable";
+    const inner = live ? `<slot name="stream" data-camera="${wsEsc(m.camera)}">${this._stream && this._streamId === m.camera ? "" : fallback}</slot>` : fallback;
     return `<div class="media">${inner}${toggle}</div>`;
+  }
+
+  _releaseStream() {
+    this._stream?.remove();
+    this._stream = null;
+    this._streamId = null;
+  }
+
+  async _syncStream() {
+    const id = this.shadowRoot.querySelector("slot[data-camera]")?.dataset.camera;
+    if (!id || !this.isConnected || document.hidden) return this._releaseStream();
+    if (this._streamId === id) return;
+    this._releaseStream();
+    if (!window.loadCardHelpers) return;
+    this._streamId = id;
+    try {
+      const helpers = await window.loadCardHelpers();
+      if (this._streamId !== id || this._stream || !this.isConnected) return;
+      const player = helpers.createCardElement({
+        type: "picture-entity", entity: id, camera_view: "live", show_name: false, show_state: false,
+        tap_action: { action: "more-info" },
+      });
+      player.slot = "stream";
+      player.hass = this._hass;
+      this.append(player);
+      this._stream = player;
+    } catch {
+      // The slot's snapshot remains visible when Lovelace helpers are unavailable.
+      if (this._streamId === id && !this._stream) this._streamId = null;
+    }
   }
 
   _do_media(el) {
@@ -46,8 +78,8 @@ export class WorkshopCards {
     const end = wsEnd(m);
     const out = [];
     if (WS_ACTIVE.includes(m.state)) out.push(tile(this._t("end"), end ? wsTime(end, loc) : this._remaining(m)));
-    if (m.layer !== null && m.total_layers) out.push(tile(this._t("layers"), `${wsNum(m.layer, loc)} / ${wsNum(m.total_layers, loc)}`));
-    if (m.nozzle !== null) out.push(tile(this._t("nozzle"), this._temp(m.nozzle, m.nozzle_target)));
+    if (m.layer !== null && m.total_layers && WS_ACTIVE.includes(m.state)) out.push(tile(this._t("layers"), `${wsNum(m.layer, loc)} / ${wsNum(m.total_layers, loc)}`));
+    if (m.nozzle !== null && !this._dualTools(m)) out.push(tile(this._t("nozzle"), this._temp(m.nozzle, m.nozzle_target)));
     if (m.bed !== null) out.push(tile(this._t("bed"), this._temp(m.bed, m.bed_target)));
     if (m.chamber !== null) out.push(tile(this._t("chamber"), this._temp(m.chamber)));
     if (m.temperature !== null) out.push(tile(this._t("temperature"), this._temp(m.temperature)));
@@ -57,17 +89,68 @@ export class WorkshopCards {
     return out.join("");
   }
 
+  _dualTools(m) {
+    return m.equipment?.left_nozzle_temp || m.equipment?.right_nozzle_temp;
+  }
+
+  _tools(m) {
+    if (!this._dualTools(m)) return "";
+    const read = (key) => {
+      const value = this._hass.states[m.equipment[key]]?.state;
+      return !value || ["unknown", "unavailable"].includes(value) ? null : value;
+    };
+    const tools = ["left", "right"].filter((side) => m.equipment[`${side}_nozzle_temp`]).map((side) => {
+      const active = read("active_nozzle") === side;
+      const temp = read(`${side}_nozzle_temp`);
+      const target = Number(read(`${side}_target_nozzle_temp`));
+      const size = read(`${side}_nozzle_diameter`);
+      const tray = read(`${side}_extruder_tray`);
+      const present = read(`${side}_extruder_filament_state`);
+      const filament = tray && tray !== "none" ? tray : present === "on" ? this._t("in_use") : present === "off" || tray === "none" ? this._t("empty") : "—";
+      return `<div class="tile tool${active ? " active" : ""}"><span class="lbl">${this._t(`nozzle_${side}`)}${active ? ` · ${this._t("in_use")}` : ""}</span>
+        <strong>${this._temp(temp, target > 0 ? target : null)}${size ? ` · ${wsNum(size, this._locale, 1)} mm` : ""}</strong>
+        <span class="lbl">${wsEsc(filament)}</span></div>`;
+    });
+    return `<div class="tools">${tools.join("")}</div>`;
+  }
+
+  _rack(m) {
+    const sensors = m.equipment || {};
+    const heads = Object.keys(sensors).filter((key) => /^hotend_\d+$/.test(key)).map((key) => {
+      const head = this._hass.states[sensors[key]];
+      const usage = this._hass.states[sensors[`${key}_used_time`]];
+      return { head, usage, slot: head?.attributes.slot };
+    }).filter((item) => item.slot != null).sort((a, b) => a.slot - b.slot);
+    if (!heads.length) return "";
+    const mounted = heads.find(({ head }) => head.state === "mounted");
+    const items = heads.map(({ head, usage, slot }) => {
+      const state = this._hass.formatEntityState?.(head) || head.state;
+      const diameter = head.attributes.nozzle_diameter;
+      const hours = usage && Number.isFinite(Number(usage.state)) ? `${wsNum(usage.state, this._locale, 1)} h` : "";
+      const detail = [diameter ? `${wsNum(diameter, this._locale, 1)} mm` : "", hours].filter(Boolean).join(" · ");
+      return `<div class="tile tool${head.state === "mounted" ? " active" : ""}"><strong>#${wsEsc(slot)} · ${wsEsc(state)}</strong><span class="lbl">${detail}</span></div>`;
+    });
+    const expanded = this._ui.rack === m.id;
+    return `<div class="rack"><button class="btn small" data-action="rack" data-machine="${wsEsc(m.id)}" aria-expanded="${expanded}">${expanded ? "▾" : "▸"} Hotend Rack · ${heads.length}${mounted ? ` · ${this._t("in_use")} #${wsEsc(mounted.slot)}` : ""}</button>${expanded ? `<div class="heads">${items.join("")}</div>` : ""}</div>`;
+  }
+
+  _do_rack(el) {
+    const id = el.dataset.machine;
+    this._ui.rack = this._ui.rack === id ? null : id;
+    this._render();
+  }
+
   _fullCard(m) {
     const p = m.progress;
     const bar =
       p !== null && WS_ACTIVE.includes(m.state)
         ? `<div class="progress"><span class="lbl">${this._t("progress")}</span><div class="bar big"><div style="width:${p}%"></div></div><strong>${wsNum(p, this._locale)} %</strong></div>`
         : "";
-    const sub = [m.brand, m.model].filter(Boolean).join(" ");
+    const sub = [m.brand, m.model].filter((part) => part && part !== m.name).join(" ");
     const error = m.error || m.has_error ? `<div class="err">${wsIcon("M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", 16)}${wsEsc(m.error || this._t("state_error"))}</div>` : "";
     return `<article class="full">${this._media(m)}<div class="full-body"><div class="row wrap"><strong class="mname">${wsEsc(m.name)}</strong><span class="lbl">${wsEsc(sub)}</span>${this._pill(m)}<span class="grow"></span>${this._actions(m)}</div>${
-      m.job ? `<div class="job">${wsEsc(m.job)}</div>` : ""
-    }${error}${bar}<div class="tiles">${this._tiles(m)}</div></div></article>`;
+      m.job && (WS_ACTIVE.includes(m.state) || m.has_error) ? `<div class="job">${wsEsc(m.job)}</div>` : ""
+    }${error}${bar}${this._tools(m)}<div class="tiles">${this._tiles(m)}</div></div>${this._rack(m)}</article>`;
   }
 
   _compactRow(m) {
@@ -92,6 +175,6 @@ export class WorkshopCards {
     const grams = s.grams !== null && s.grams !== undefined ? wsMass(s.grams, this._locale) : "";
     return `<div class="slot${s.active ? " active" : ""}"><span class="lbl idx">${index}</span>${this._spool(s.empty ? "#e5e7eb" : s.color, s.material)}<div class="grow"><strong>${wsEsc(s.empty ? this._t("empty") : s.name || s.material)}</strong>${
       s.active ? ` <span class="inuse">${this._t("in_use")}</span>` : ""
-    }<div class="lbl">${wsEsc(s.material)}</div></div><div class="sbar">${pct !== null ? `<div class="bar"><div class="${pct < 10 ? "low" : ""}" style="width:${pct}%"></div></div>` : ""}</div><span class="lbl num">${[grams, pct !== null ? `${wsNum(pct, this._locale)} %` : ""].filter(Boolean).join(" · ")}</span></div>`;
+    }</div><div class="sbar">${pct !== null ? `<div class="bar"><div class="${pct < 10 ? "low" : ""}" style="width:${pct}%"></div></div>` : ""}</div><span class="lbl num">${[grams, pct !== null ? `${wsNum(pct, this._locale)} %` : ""].filter(Boolean).join(" · ")}</span></div>`;
   }
 }

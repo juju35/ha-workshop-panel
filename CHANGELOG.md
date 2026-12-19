@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.4.0 - 2026-12-19
+
+- Opt in to H2C nozzle checks based on each physical head's own hours and set custom consumable reminders.
+- Preserve controls, form edits, camera and scroll position across live panel updates.
+
+## 1.3.0 - 2026-12-19
+
+### Features
+- Synchronize job totals, rows, charts and Bambu Lab cached files with the selected period, including a rolling 24-hour view.
+- Show separate nozzle and AMS readings and keep the period buttons responsive while loading history.
+
+## 1.2.0 - 2026-12-19
+
+### Features
+- Compact single-machine overview and responsive materials layout, with live Home Assistant camera playback across telemetry updates.
+- Show Bambu Lab dual extruders, nozzle temperatures, AMS drying and expandable Hotend Rack usage where available.
+
+## 1.1.3 - 2026-12-19
+
+### Fixes
+- Keep the panel header from intercepting clicks on the first row of controls.
+- Separate AMS and non-AMS spools, including external holders, and show counts for each materials filter.
+
+## 1.1.2 - 2026-12-19
+
+### Fixes
+- Exclude Bambu Lab's Filament Manager and Hotend Rack from printer and spool discovery. Use the measured AMS temperature instead of the drying target.
+- Match loaded Bambu spools to inventory by unique RFID, counting each once while keeping both source filters.
+- Preserve zero weights, read Bambu capacities and percentages, and distinguish depleted spools from low stock in materials and notifications.
+
 ## 1.1.1 - 2026-12-19
 
 ### Fixes
