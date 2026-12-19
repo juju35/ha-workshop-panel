@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0 - 2026-12-19
+
+### Features
+- Elegoo Centauri Carbon and Neptune 4, Anycubic Kobra 2 / 3 / 3 Max and Kobra S1, and Dremel 3D20 / 3D40 / 3D45 drawn as themselves, with the drawings of ha-3d-printer-card.
+
 ## 1.0.0 - 2026-12-19
 
 ### Features

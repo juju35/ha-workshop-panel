@@ -33,6 +33,22 @@ export const drawingKey = (m) => {
         if (/j1/.test(flat)) return "j1";
         if (/a[123]50/.test(flat)) return "a350";
       }
+      if (m.integration === "elegoo_printer" || has(model, "elegoo", "centauri", "neptune")) {
+        if (/centauri/.test(flat)) return "centauri";
+        if (/neptune4(max|plus)/.test(flat)) return "neptune4max";
+        if (/neptune/.test(flat)) return "neptune4";
+      }
+      if (m.integration === "anycubic_cloud" || has(model, "anycubic", "kobra")) {
+        if (/kobras1/.test(flat)) return "kobras1";
+        if (/kobra3max/.test(flat)) return "kobra3max";
+        if (/kobra3/.test(flat)) return "kobra3";
+        if (/kobra/.test(flat)) return "kobra2";
+      }
+      if (m.integration === "dremel_3d_printer" || has(model, "dremel")) {
+        if (/3d45/.test(flat)) return "dremel3d45";
+        if (/3d40/.test(flat)) return "dremel3d40";
+        if (/3d20/.test(flat)) return "dremel3d20";
+      }
       return "generic";
     case "resin":
       if (has(model, "saturn")) return "saturn4";

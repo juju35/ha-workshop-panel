@@ -92,3 +92,13 @@ test("a warning on a running machine shows without stopping it", () => {
   p._render();
   assert.ok(p.shadowRoot.innerHTML.includes('class="err"'));
 });
+
+test("Elegoo, Anycubic and Dremel printers get their own drawings", () => {
+  const key = (integration, model) => drawingKey({ kind: "printer", integration, model, brand: "", name: "" });
+  assert.equal(key("elegoo_printer", "Centauri Carbon 2"), "centauri");
+  assert.equal(key("elegoo_printer", "Neptune 4 Max"), "neptune4max");
+  assert.equal(key("anycubic_cloud", "Kobra S1"), "kobras1");
+  assert.equal(key("anycubic_cloud", "Kobra 3"), "kobra3");
+  assert.equal(key("dremel_3d_printer", "3D45"), "dremel3d45");
+  assert.equal(key("dremel_3d_printer", "3D20"), "dremel3d20");
+});
