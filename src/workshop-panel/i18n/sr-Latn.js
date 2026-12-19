@@ -63,6 +63,7 @@ export default {
   cost_estimate: "Trošak do sada",
   camera: "Kamera",
   model: "Model",
+  live: "Uživo",
   no_camera: "Nema kamere",
   pause: "Pauza",
   resume: "Nastavi",

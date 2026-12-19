@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
-from .machines import Machine, _minutes, number
+from .machines import Machine, minutes, number
 
 TagIndex = dict[str, int | None]
 
@@ -93,7 +93,7 @@ def loaded_units(hass: HomeAssistant, machine: Machine) -> list[dict[str, Any]]:
                 continue
             if entry.platform == "bambu_lab":
                 if entry.translation_key == "remaining_drying_time":
-                    drying["minutes"] = _minutes(state)
+                    drying["minutes"] = minutes(state)
                 elif entry.translation_key == "drying_temperature":
                     drying["target"] = number(state)
             # Only actual trays carry filament. The active-tray mirror, hotends and
@@ -178,6 +178,8 @@ def _filament_manager(states: Iterable[State]) -> list[dict[str, Any]]:
     """Rows of a `spools` list attribute (the Filament Manager add-on, the Bambu Lab inventory sensor)."""
     rows = []
     seen: set[tuple[str, str, str]] = set()
+    # The same RFID spool can be listed by two sources (the add-on and the Bambu inventory).
+    tag_owner: dict[str, str] = {}
     for state in states:
         spools = state.attributes.get("spools")
         if state.domain != "sensor" or not isinstance(spools, list) or "low_stock" in state.entity_id:
@@ -193,7 +195,7 @@ def _filament_manager(states: Iterable[State]) -> list[dict[str, Any]]:
                 key = (state.entity_id, "tag", tag)
             else:
                 key = (state.entity_id, "position", str(position))
-            if key in seen:
+            if key in seen or (tag and tag_owner.setdefault(tag, state.entity_id) != state.entity_id):
                 continue
             seen.add(key)
             remaining = next(

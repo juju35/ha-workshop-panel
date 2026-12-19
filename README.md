@@ -45,21 +45,21 @@ The workshop on its bench: a pegboard with its tools, a shelf of the spools load
 - Key numbers: machines, running, spools, low stock.
 - Alerts: a machine in error or failed, an upkeep task overdue — one click opens it.
 - **The bench**: every machine as a tile grouped by kind (3D printing, resin, laser, CNC, dryer, extraction), filtered by kind; pick one to show it in full.
-- **Running**: the machines at work sorted by the nearest end — the first in full (camera or drawing, job, progress, end, layers, temperatures, power, cost so far, pause / resume / stop, light, plug), the others as compact rows.
+- **Running**: the machines at work sorted by the nearest end — the first in full (camera or drawing, job, progress, end, layers, temperatures, power, cost so far, pause / resume / stop, light, plug), the others as compact rows. The camera shows a snapshot refreshed every 10 seconds; **Live** starts the stream on demand. A Bambu Lab H2C/H2D shows both nozzles (temperature, diameter, filament) and its Hotend Rack heads.
 - **Today**: a timeline per machine of the jobs done, failed and running, with the « now » line.
-- **Loaded materials**: the units of a machine (AMS, AMS lite, CFS, ACE…) with their temperature, humidity and spools (colour, material, what is left, the one in use), and the spools running low.
+- **Loaded materials**: the units of a machine (AMS, AMS lite, CFS, ACE…) with their temperature, humidity, drying status and spools (colour, material, what is left, the one in use), and the spools running low.
 
 ### Machines tab
 The machines by kind on the left; on the right the chosen one in full, its commands, its integration, model, machine hours, jobs and the entity behind each role.
 
 ### Materials tab
-Every spool, loaded in a machine or in stock (Spoolman, Filament Manager), filtered by source, material, colour or a search, with what is left and where it is.
+Every spool, loaded in a machine or in stock (Spoolman, Filament Manager), filtered by place (in the AMS or outside), source, empty spools, material, colour or a search, with what is left and where it is. A loaded Bambu spool is matched to its inventory row by its RFID tag (only when the match is unique), so it is counted once.
 
 ### History & costs tab
-Totals of today, 7 days, 30 days or this month (jobs, success rate, machine time, material, energy, cost), the last 24 hours of the machines' temperatures, humidity and power from the recorder, and the jobs with their duration, material, cost and result. A job goes on through a warning (an HMS about the AMS humidity) or a short loss of connection, and the time Home Assistant was stopped is not counted.
+Totals of today, the last 24 hours, 7 days, 30 days or this month (jobs, success rate, machine time, material, energy, cost), the machines' and AMS units' temperatures, humidity and power over the same period from the recorder statistics (min / max kept), the jobs with their duration, material, cost and result, and the files cached by the Bambu Lab integration (shown apart: they are not billed jobs). A job goes on through a warning (an HMS about the AMS humidity) or a short loss of connection, and the time Home Assistant was stopped is not counted.
 
 ### Upkeep tab
-Upkeep tasks per machine, due after hours of use, a number of jobs or days: how far each is, overdue / soon / up to date, marked done in one click. A new machine gets the usual tasks of its kind (lubricate the rails, clean the plate, replace the FEP film, clean the laser lens, check the spindle brushes, replace the carbon filter…); add your own.
+Upkeep tasks per machine, due after hours of use, a number of jobs or days: how far each is, overdue / soon / up to date, marked done in one click. A new machine gets the usual tasks of its kind (lubricate the rails, clean the plate, replace the FEP film, clean the laser lens, check the spindle brushes, replace the carbon filter…); add your own. On a Bambu Lab H2C, a nozzle check can follow each Hotend Rack head's own hours, even when it moves between slots, and filter, cutter and AMS desiccant reminders are one click away.
 
 ### Settings tab
 The machines found (shown or hidden, renamed, another kind, brand, model or drawing, the entity of a role), machines added from their entities, the material sources, the prices, the notifications, the automations and the display options.

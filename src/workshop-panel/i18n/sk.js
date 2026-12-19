@@ -63,6 +63,7 @@ export default {
   cost_estimate: "Doterajšie náklady",
   camera: "Kamera",
   model: "Model",
+  live: "Naživo",
   no_camera: "Bez kamery",
   pause: "Pozastaviť",
   resume: "Pokračovať",

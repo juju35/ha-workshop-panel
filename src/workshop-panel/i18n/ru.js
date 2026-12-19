@@ -63,6 +63,7 @@ export default {
   cost_estimate: "Расход на данный момент",
   camera: "Камера",
   model: "Модель",
+  live: "Прямой эфир",
   no_camera: "Нет камеры",
   pause: "Пауза",
   resume: "Продолжить",

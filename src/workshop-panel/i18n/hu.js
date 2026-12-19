@@ -63,6 +63,7 @@ export default {
   cost_estimate: "Eddigi költség",
   camera: "Kamera",
   model: "Modell",
+  live: "Élő",
   no_camera: "Nincs kamera",
   pause: "Szünet",
   resume: "Folytatás",

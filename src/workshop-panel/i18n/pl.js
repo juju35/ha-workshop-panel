@@ -63,6 +63,7 @@ export default {
   cost_estimate: "Dotychczasowy koszt",
   camera: "Kamera",
   model: "Model",
+  live: "Na żywo",
   no_camera: "Brak kamery",
   pause: "Pauza",
   resume: "Wznów",

@@ -1,40 +1,21 @@
 # Changelog
 
-## 1.4.1 - 2026-12-19
-
-- Use five-minute recorder statistics up to 24 h and hourly statistics beyond, preserving minima and maxima.
-- Cache charts per period, share in-flight requests and retain previous readings during refresh.
-- Limit the loading state to 12 seconds. Select the period again to retry a failed request.
-
-## 1.4.0 - 2026-12-19
-
-- Opt in to H2C nozzle checks based on each physical head's own hours and set custom consumable reminders.
-- Preserve controls, form edits, camera and scroll position across live panel updates.
-
-## 1.3.0 - 2026-12-19
-
-### Features
-- Synchronize job totals, rows, charts and Bambu Lab cached files with the selected period, including a rolling 24-hour view.
-- Show separate nozzle and AMS readings and keep the period buttons responsive while loading history.
-
 ## 1.2.0 - 2026-12-19
 
 ### Features
-- Compact single-machine overview and responsive materials layout, with live Home Assistant camera playback across telemetry updates.
-- Show Bambu Lab dual extruders, nozzle temperatures, AMS drying and expandable Hotend Rack usage where available.
-
-## 1.1.3 - 2026-12-19
-
-### Fixes
-- Keep the panel header from intercepting clicks on the first row of controls.
-- Separate AMS and non-AMS spools, including external holders, and show counts for each materials filter.
-
-## 1.1.2 - 2026-12-19
+- Bambu Lab H2C: both nozzles (temperature, diameter, filament), the Hotend Rack heads and their hours, AMS temperature, humidity and drying status.
+- Opt-in nozzle checks that follow each Hotend Rack head's own hours, even when it moves between slots, and one-click filter, cutter and AMS desiccant reminders.
+- History: today, rolling 24 hours, 7 days, 30 days and this month apply to the totals, the jobs, the charts and the Bambu Lab cached files (kept apart from billed jobs).
+- Live camera playback on request (« Live » button), snapshots otherwise; compact layout for a single machine.
 
 ### Fixes
-- Exclude Bambu Lab's Filament Manager and Hotend Rack from printer and spool discovery. Use the measured AMS temperature instead of the drying target.
-- Match loaded Bambu spools to inventory by unique RFID, counting each once while keeping both source filters.
-- Preserve zero weights, read Bambu capacities and percentages, and distinguish depleted spools from low stock in materials and notifications.
+- Exclude Bambu Lab's Filament Manager, Filament Inventory and Hotend Rack devices from machines and spools; use the measured AMS temperature, not the drying target.
+- Match loaded Bambu spools to inventory only on a unique RFID tag, count each spool once (also when two sources list it) and separate AMS, external holders and empty spools in the materials filters.
+- Preserve zero weights, read Bambu capacities and percentages; an empty spool leaves the low-stock list but is still notified.
+- Keep the header from intercepting clicks; keep controls, form edits, scroll position and the camera across live updates.
+
+### Performance
+- Charts from five-minute (up to 24 h) or hourly recorder statistics, cached per period, with shared requests, late replies ignored and a 12-second limit; sensors without statistics are read from their raw history in a separate request.
 
 ## 1.1.1 - 2026-12-19
 

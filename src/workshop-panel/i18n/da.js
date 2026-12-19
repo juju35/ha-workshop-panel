@@ -63,6 +63,7 @@ export default {
   cost_estimate: "Omkostning indtil nu",
   camera: "Kamera",
   model: "Model",
+  live: "Live",
   no_camera: "Intet kamera",
   pause: "Pause",
   resume: "Genoptag",

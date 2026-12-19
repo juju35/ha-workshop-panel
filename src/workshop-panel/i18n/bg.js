@@ -63,6 +63,7 @@ export default {
   cost_estimate: "Разход досега",
   camera: "Камера",
   model: "Модел",
+  live: "На живо",
   no_camera: "Няма камера",
   pause: "Пауза",
   resume: "Продължи",

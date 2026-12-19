@@ -162,3 +162,12 @@ async def test_rfid_joins_only_unique_tags_and_preserves_zero(hass: HomeAssistan
     assert rows[2]["pct"] == 12
     assert [row["remaining_g"] for row in rows if low_stock(row, 100)] == [40]
     assert "AA11" not in repr(rows) and "AA11" not in repr(views)
+
+
+async def test_a_spool_listed_by_two_sources_counts_once(hass: HomeAssistant) -> None:
+    hass.states.async_set("sensor.addon", "1", {"spools": [{"id": 7, "rfid": "EE55", "remaining_g": 300}]})
+    hass.states.async_set("sensor.bambu_inventory", "1", {"spools": [{"id": "x", "rfid": "ee-55", "remaining_g": 290}]})
+    tags = {}
+    rows = stock(hass, ["filament_manager"], tags)
+    assert len(rows) == 1
+    assert tags == {"EE55": 0}

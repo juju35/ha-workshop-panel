@@ -10,14 +10,20 @@ export class WorkshopCards {
     const cover = m.cover && this._hass.states[m.cover];
     const which = cover && (!cam || this._ui.media?.[m.id] === "model") ? "model" : "camera";
     const src = which === "model" ? cover.attributes.entity_picture : cam?.attributes?.entity_picture;
-    const toggle =
+    // A live stream costs bandwidth and server CPU: it starts only on request, snapshots otherwise.
+    const streamable = which === "camera" && cam && m.camera.startsWith("camera.") && cam.state !== "unavailable";
+    const live = streamable && this._ui.live === m.camera;
+    const liveBtn = streamable
+      ? `<button class="${live ? "on" : ""}" data-action="live" data-camera="${wsEsc(m.camera)}" aria-pressed="${!!live}">● ${this._t("live")}</button>`
+      : "";
+    const seg =
       cam && cover
-        ? `<div class="seg"><button class="${which === "camera" ? "on" : ""}" data-action="media" data-machine="${m.id}" data-media="camera">${this._t("camera")}</button><button class="${which === "model" ? "on" : ""}" data-action="media" data-machine="${m.id}" data-media="model">${this._t("model")}</button></div>`
+        ? `<button class="${which === "camera" ? "on" : ""}" data-action="media" data-machine="${m.id}" data-media="camera">${this._t("camera")}</button><button class="${which === "model" ? "on" : ""}" data-action="media" data-machine="${m.id}" data-media="model">${this._t("model")}</button>`
         : "";
+    const toggle = seg || liveBtn ? `<div class="seg">${seg}${liveBtn}</div>` : "";
     const fallback = src
       ? `<img class="cam" alt="${wsEsc(m.name)}" src="${wsEsc(`${src}${src.includes("?") ? "&" : "?"}t=${Math.floor(Date.now() / 10000)}`)}">`
       : `<div class="art">${drawingSvg(m, 'width="70%" height="80%"', WS_ACTIVE.includes(m.state))}</div>`;
-    const live = which === "camera" && cam && m.camera.startsWith("camera.") && cam.state !== "unavailable";
     const inner = live ? `<slot name="stream" data-camera="${wsEsc(m.camera)}">${this._stream && this._streamId === m.camera ? "" : fallback}</slot>` : fallback;
     return `<div class="media">${inner}${toggle}</div>`;
   }
@@ -50,6 +56,11 @@ export class WorkshopCards {
       // The slot's snapshot remains visible when Lovelace helpers are unavailable.
       if (this._streamId === id && !this._stream) this._streamId = null;
     }
+  }
+
+  _do_live(el) {
+    this._ui.live = this._ui.live === el.dataset.camera ? null : el.dataset.camera;
+    this._render();
   }
 
   _do_media(el) {

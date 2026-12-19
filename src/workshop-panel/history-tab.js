@@ -138,12 +138,12 @@ export class WorkshopHistory {
     this._historyCache ??= new Map();
     if (!this._historyCache.has(period)) this._historyCache.set(period, new Map());
     const cache = this._historyCache.get(period);
-    // Some third-party sensors have no recorder statistics. Keep their short history
-    // separate so a slow raw query can never hold up the measurement charts.
+    // Some third-party sensors have no recorder statistics: read their raw history, bucketed
+    // like the statistics, in a separate request so it can never hold up the other charts.
     const groups = new Map();
     for (const e of ents) {
       const state = this._hass.states[e.id];
-      const source = resolution === "5minute" && state && !state.attributes?.state_class ? "raw" : "stats";
+      const source = state && !state.attributes?.state_class ? "raw" : "stats";
       if (!groups.has(source)) groups.set(source, []);
       groups.get(source).push(e);
     }

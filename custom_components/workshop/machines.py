@@ -434,7 +434,7 @@ def machine_state(hass: HomeAssistant, machine: Machine) -> str:
     return k.STATE_OFFLINE if not ents else k.STATE_IDLE
 
 
-def _minutes(state: State | None) -> float | None:
+def minutes(state: State | None) -> float | None:
     """A remaining time in minutes (sensors in min, h or s)."""
     value = number(state)
     if value is None or state is None:
@@ -485,7 +485,7 @@ def snapshot(hass: HomeAssistant, machine: Machine, state: str) -> dict[str, Any
         "state": state,
         "status_text": text("status"),
         "progress": None if progress is None else round(max(0.0, min(100.0, progress)), 1),
-        "remaining_min": _minutes(get(ents["remaining"])) if "remaining" in ents else None,
+        "remaining_min": minutes(get(ents["remaining"])) if "remaining" in ents else None,
         "end_time": text("end_time"),
         "job": text("job_name"),
         "layer": val("layer"),

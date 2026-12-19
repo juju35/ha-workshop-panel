@@ -63,6 +63,7 @@ export default {
   cost_estimate: "Izmaksas līdz šim",
   camera: "Kamera",
   model: "Modelis",
+  live: "Tiešraide",
   no_camera: "Nav kameras",
   pause: "Pauze",
   resume: "Turpināt",
