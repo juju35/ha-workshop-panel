@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.1 - 2026-12-19
+
+- Use five-minute recorder statistics up to 24 h and hourly statistics beyond, preserving minima and maxima.
+- Cache charts per period, share in-flight requests and retain previous readings during refresh.
+- Limit the loading state to 12 seconds. Select the period again to retry a failed request.
+
 ## 1.4.0 - 2026-12-19
 
 - Opt in to H2C nozzle checks based on each physical head's own hours and set custom consumable reminders.

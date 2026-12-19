@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setImmediate as flushPanel } from "node:timers/promises";
 import { load, mockHass, mockView } from "./source.mjs";
 
 const { Panel, STRINGS, drawingKey } = load();
@@ -57,17 +58,105 @@ test("period boundaries include local midnight and exclude late responses from t
   assert.match(results.innerHTML, /Older job/);
   p._do_period({ dataset: { period: "today" } });
   assert.equal(pending[0].msg.type, "recorder/statistics_during_period");
+  assert.equal(pending[0].msg.period, "hour");
+  assert.equal(pending[1].msg.period, "5minute");
   assert.equal(pending[1].msg.start_time, "2026-12-18T23:00:00.000Z");
-  pending[1].resolve({ "sensor.p1s_nozzle": [{ s: "205", lu: Date.parse(p._view.now) / 1000 }] });
-  await Promise.resolve();
+  pending[1].resolve({ "sensor.p1s_nozzle": [{ mean: 205, min: 20, max: 228, start: Date.parse(p._view.now) - 300000 }] });
+  await flushPanel();
   assert.match(results.innerHTML, /First job/);
   assert.match(results.innerHTML, /midnight\.3mf/);
   assert.doesNotMatch(results.innerHTML, /Older job|previous\.3mf/);
-  assert.match(results.innerHTML, /205 – 205/);
+  assert.match(results.innerHTML, /20 – 228/);
   const latest = results.innerHTML;
   pending[0].resolve({});
-  await Promise.resolve();
+  await flushPanel();
   assert.equal(results.innerHTML, latest);
+});
+
+test("chart cache shares pending reads, keeps zero readings on refresh and ignores timed-out replies", async () => {
+  const { Panel, ctx } = load();
+  const timers = new Map();
+  ctx.setTimeout = (fn, delay) => {
+    timers.set(fn, delay);
+    return fn;
+  };
+  ctx.clearTimeout = (fn) => timers.delete(fn);
+  let now = Date.parse("2026-12-19T12:06:00Z");
+  ctx.Date = class extends Date {
+    static now() { return now; }
+  };
+  const p = new Panel();
+  const reads = [];
+  p.hass = {
+    ...mockHass("fr"),
+    states: { "sensor.p1s_nozzle": { attributes: { state_class: "measurement" } } },
+    callWS: (msg) => new Promise((resolve) => reads.push({ msg, resolve })),
+  };
+  p._view = mockView();
+  p._view.period_starts = { today: "2026-12-19T00:00:00+01:00", week: "2026-12-13T00:00:00+01:00" };
+  p._tab = "history";
+  const results = { querySelectorAll: () => [] };
+  p.shadowRoot.querySelector = (selector) => selector === ".history-results" ? results : null;
+  const select = (period) => p._do_period({ dataset: { period } });
+  const response = (mean) => ({ "sensor.p1s_nozzle": [{ start: Date.parse(p._view.now) - 300000, mean }] });
+  for (const period of ["today", "week", "today", "today"]) select(period);
+  assert.equal(reads.length, 2);
+  reads[0].resolve(response(0));
+  reads[1].resolve(response(52));
+  await flushPanel();
+  select("week");
+  assert.match(results.innerHTML, /52 – 52/);
+  select("today");
+  assert.match(results.innerHTML, /0 – 0/);
+  now += 90000;
+  p._updateHistory();
+  assert.equal(reads.length, 2);
+  now += 300000;
+  p._updateHistory();
+  assert.equal(reads.length, 3);
+  assert.match(results.innerHTML, /0 – 0/);
+  assert.doesNotMatch(results.innerHTML, /Chargement/);
+  assert.equal(timers.size, 1);
+  const [[timeout, delay]] = timers;
+  assert.equal(delay, 12000);
+  timeout();
+  assert.match(results.innerHTML, /Erreur/);
+  p._updateHistory();
+  assert.equal(reads.length, 3);
+  select("today");
+  reads[3].resolve(response(28));
+  await flushPanel();
+  reads[2].resolve(response(99));
+  await flushPanel();
+  assert.match(results.innerHTML, /28 – 28/);
+  assert.doesNotMatch(results.innerHTML, /99 – 99|Erreur/);
+  assert.equal(timers.size, 0);
+});
+
+test("a non-statistical sensor never blocks measurement charts", async () => {
+  const p = new Panel();
+  const pending = [];
+  p.hass = {
+    ...mockHass("en"),
+    states: { "sensor.power": { state: "12", attributes: {} } },
+    callWS: (msg) => new Promise((resolve) => pending.push({ msg, resolve })),
+  };
+  p._view = mockView();
+  p._view.machines[0].entities.power = "sensor.power";
+  p._tab = "history";
+  const results = { querySelectorAll: () => [] };
+  p.shadowRoot.querySelector = (selector) => selector === ".history-results" ? results : null;
+  p._updateHistory();
+  assert.equal(pending.length, 2);
+  assert.equal(pending[1].msg.entity_ids.join(), "sensor.power");
+  const start = Date.parse(p._view.now) - 300000;
+  pending[0].resolve({ "sensor.p1s_nozzle": [{ start, mean: 26 }] });
+  await flushPanel();
+  assert.match(results.innerHTML, /26 – 26/);
+  pending[1].resolve({ "sensor.power": [{ lu: start / 1000, s: "12" }] });
+  await flushPanel();
+  assert.match(results.innerHTML, /12 – 12/);
+  assert.doesNotMatch(results.innerHTML, /Loading/);
 });
 
 test("rack reminders are opt-in, follow the head and cannot use an ambiguous meter", () => {

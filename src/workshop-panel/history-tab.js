@@ -2,6 +2,7 @@
 import { wsDuration, wsEsc, wsMass, wsNum } from "./format.js";
 
 const WS_RESULT_TONE = { finished: "info", failed: "bad", cancelled: "idle", running: "ok" };
+const WS_HISTORY_TIMEOUT = 12000;
 
 export class WorkshopHistory {
   _historyTab() {
@@ -53,6 +54,10 @@ export class WorkshopHistory {
 
   _do_period(el) {
     this._ui.period = el.dataset.period;
+    // Tapping a failed period retries it without invalidating the other periods.
+    for (const series of this._historyCache?.get(this._ui.period)?.values() || []) {
+      if (series.error) series.next = 0;
+    }
     this._updateHistory(true);
   }
 
@@ -128,49 +133,107 @@ export class WorkshopHistory {
   _curves(from, to) {
     const ents = this._curveEntities();
     if (!ents.length || to <= from) return "";
-    const ids = ents.map((e) => e.id);
-    const key = [this._ui.period, this._ui.period === "hours24" ? "rolling" : from, ...ids].join("|");
-    if (this._hist?.key !== key || Date.now() - this._hist.at > 60000) {
-      const request = { key, at: Date.now(), from, to };
-      this._hist = request;
-      this._loadHistory(request, ids);
+    const period = this._ui.period;
+    const resolution = to - from <= 86400000 ? "5minute" : "hour";
+    this._historyCache ??= new Map();
+    if (!this._historyCache.has(period)) this._historyCache.set(period, new Map());
+    const cache = this._historyCache.get(period);
+    // Some third-party sensors have no recorder statistics. Keep their short history
+    // separate so a slow raw query can never hold up the measurement charts.
+    const groups = new Map();
+    for (const e of ents) {
+      const state = this._hass.states[e.id];
+      const source = resolution === "5minute" && state && !state.attributes?.state_class ? "raw" : "stats";
+      if (!groups.has(source)) groups.set(source, []);
+      groups.get(source).push(e);
     }
-    const hist = this._hist;
-    if (!hist.data) return `<section class="card lbl">${this._t(hist.error ? "state_error" : "loading")}</section>`;
-    const cards = ents.map((e) => this._curveCard(e, hist)).join("");
-    return `<section class="card"><div class="curves">${cards || this._t("no_readings")}</div></section>`;
+    let loading = false;
+    let failed = false;
+    let cards = "";
+    for (const [source, group] of groups) {
+      const ids = group.map((e) => e.id);
+      const key = [resolution, period === "hours24" ? "rolling" : from, ...ids].join("|");
+      let series = cache.get(source);
+      if (series?.key !== key) {
+        series = { key, next: 0 };
+        cache.set(source, series);
+      }
+      if (!series.pending && Date.now() >= series.next) {
+        this._loadHistory(series, { period, source, resolution, ids, from, to });
+      }
+      loading ||= !!series.pending && !series.data;
+      failed ||= !!series.error;
+      if (!series.data) continue;
+      const labels = JSON.stringify([this._locale, this._hass.config?.time_zone, group.map((e) => [e.label, this._hass.states[e.id]?.attributes?.unit_of_measurement])]);
+      if (series.labels !== labels) {
+        series.cards = group.map((e) => this._curveCard(e, series)).join("");
+        series.labels = labels;
+      }
+      cards += series.cards;
+    }
+    const status = failed ? "state_error" : loading ? "loading" : !cards ? "no_readings" : null;
+    return `<section class="card" aria-busy="${loading}">${status ? `<span class="lbl">${this._t(status)}</span>` : ""}${cards ? `<div class="curves">${cards}</div>` : ""}</section>`;
   }
 
-  _curveCard({ id, label }, { data, from, to, hourly }) {
+  _curveCard({ id, label }, { data, from, to, resolution, source }) {
     const points = [];
     let min = Infinity;
     let max = -Infinity;
+    const raw = source === "raw";
+    const step = resolution === "hour" ? 3600000 : 300000;
     for (const p of data[id] || []) {
-      const t = hourly ? p.start : (p.lu ?? p.lc) * 1000;
-      const value = hourly ? p.mean : p.s;
-      if (!Number.isFinite(t) || t > to || value == null || !Number.isFinite(Number(value))) continue;
+      const t = raw ? (p.lu ?? p.lc) * 1000 : p.start;
+      const value = raw ? p.s : p.mean;
+      if (!Number.isFinite(t) || t > to || (!raw && t + step <= from) || value == null || !Number.isFinite(Number(value))) continue;
       min = Math.min(min, p.min ?? value);
       max = Math.max(max, p.max ?? value);
-      points.push([Math.max(t, from), Number(value)]);
+      const bucket = raw ? Math.max(from, Math.floor(t / step) * step) : Math.max(t, from);
+      if (raw && points.at(-1)?.[0] === bucket) points.at(-1)[1] = Number(value);
+      else points.push([bucket, Number(value)]);
     }
     if (!points.length) return "";
-    const style = hourly ? "date" : "time";
+    const style = resolution === "hour" ? "date" : "time";
     const unit = this._hass.states[id]?.attributes?.unit_of_measurement || "";
     const fmt = (n) => wsNum(n, this._locale, Number.isInteger(n) ? 0 : 1);
-    const path = points.map(([t, y], i) => `${i ? "L" : "M"}${(((t - from) / (to - from)) * 300).toFixed(1)} ${(max === min ? 50 : 92 - ((y - min) / (max - min)) * 84).toFixed(1)}`).join("") + (hourly && points.length > 1 ? "" : "H300");
+    const x = (t) => (((t - from) / (to - from)) * 300).toFixed(1);
+    const path = points.map(([t, y], i) => {
+      const start = !i || (!raw && t - points[i - 1][0] > step);
+      const end = !raw && (!points[i + 1] || points[i + 1][0] - t > step);
+      const height = max === min ? 50 : 92 - ((y - min) / (max - min)) * 84;
+      return `${start ? "M" : "L"}${x(t)} ${height.toFixed(1)}${end ? `H${x(Math.min(to, t + step))}` : ""}`;
+    }).join("") + (raw ? "H300" : "");
     return `<div class="card curve"><div class="row"><strong class="grow">${wsEsc(label)}</strong><span class="lbl">${fmt(min)} – ${fmt(max)} ${wsEsc(unit)}</span></div><svg viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="${wsEsc(label)}"><path d="M0 33H300M0 66H300" class="grid"/><path d="${path}" class="line"/></svg><div class="row lbl small"><span class="grow">${this._historyDate(from, style)}</span><span class="grow center">${this._historyDate((from + to) / 2, style)}</span><span>${this._historyDate(to, style)}</span></div></div>`;
   }
 
-  async _loadHistory(request, ids) {
-    const dates = { start_time: new Date(request.from).toISOString(), end_time: new Date(request.to).toISOString() };
-    request.hourly = request.to - request.from > 86400000;
+  async _loadHistory(series, { period, source, resolution, ids, from, to }) {
+    const dates = { start_time: new Date(from).toISOString(), end_time: new Date(to).toISOString() };
+    const request = {};
+    series.pending = request;
+    series.error = false;
+    const finish = (data) => {
+      // HA cannot cancel an in-flight callWS. Ignore replies after timeout or replacement.
+      if (series.pending !== request) return;
+      clearTimeout(timer);
+      series.pending = null;
+      series.error = !data;
+      if (data) {
+        Object.assign(series, { data, from, to, resolution, source, labels: null });
+        const step = resolution === "hour" ? 3600000 : 300000;
+        series.next = (Math.floor(Date.now() / step) + 1) * step + 15000;
+      } else {
+        series.next = Date.now() + 60000;
+      }
+      if (this._ui.period === period && this._historyCache.get(period)?.get(source) === series) this._updateHistory();
+    };
+    const timer = setTimeout(() => finish(null), WS_HISTORY_TIMEOUT);
+    let data;
     try {
-      request.data = await this._hass.callWS(request.hourly
-        ? { type: "recorder/statistics_during_period", ...dates, statistic_ids: ids, period: "hour", types: ["mean", "min", "max"] }
-        : { type: "history/history_during_period", ...dates, entity_ids: ids, minimal_response: true, no_attributes: true, significant_changes_only: false });
+      data = await this._hass.callWS(source === "stats"
+        ? { type: "recorder/statistics_during_period", ...dates, statistic_ids: ids, period: resolution, types: ["mean", "min", "max"] }
+        : { type: "history/history_during_period", ...dates, entity_ids: ids, minimal_response: true, no_attributes: true, significant_changes_only: true });
     } catch {
-      request.error = true;
+      data = null;
     }
-    if (this._hist === request) this._updateHistory();
+    finish(data);
   }
 }
