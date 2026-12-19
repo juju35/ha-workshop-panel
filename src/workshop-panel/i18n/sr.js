@@ -63,6 +63,7 @@ export default {
   cost_estimate: "Трошак до сада",
   camera: "Камера",
   model: "Модел",
+  live: "Уживо",
   no_camera: "Нема камере",
   pause: "Пауза",
   resume: "Настави",

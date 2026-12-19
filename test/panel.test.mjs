@@ -300,3 +300,18 @@ test("Elegoo, Anycubic and Dremel printers get their own drawings", () => {
   assert.equal(key("dremel_3d_printer", "3D45"), "dremel3d45");
   assert.equal(key("dremel_3d_printer", "3D20"), "dremel3d20");
 });
+
+test("the live camera stream starts only on request", () => {
+  const p = new Panel();
+  p.hass = mockHass("en");
+  p._view = mockView();
+  const m = p._view.machines[0];
+  m.camera = "camera.p1s";
+  p.hass.states["camera.p1s"] = { state: "idle", attributes: { entity_picture: "/api/camera_proxy/camera.p1s?token=x" } };
+  assert.doesNotMatch(p._media(m), /<slot/);
+  assert.match(p._media(m), /data-action="live"[^>]*aria-pressed="false"/);
+  p._do_live({ dataset: { camera: "camera.p1s" } });
+  assert.match(p._media(m), /<slot name="stream" data-camera="camera\.p1s">/);
+  p._do_live({ dataset: { camera: "camera.p1s" } });
+  assert.doesNotMatch(p._media(m), /<slot/);
+});

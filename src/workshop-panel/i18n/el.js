@@ -63,6 +63,7 @@ export default {
   cost_estimate: "Κόστος μέχρι τώρα",
   camera: "Κάμερα",
   model: "Μοντέλο",
+  live: "Ζωντανά",
   no_camera: "Χωρίς κάμερα",
   pause: "Παύση",
   resume: "Συνέχεια",

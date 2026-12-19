@@ -35,6 +35,7 @@ from .materials import TagIndex, kg_price, link_trays, loaded_units, low_stock, 
 from .texts import notify_text
 
 _LOGGER = logging.getLogger(__name__)
+MAX_SENT_JOBS = 500
 LOW_STOCK_REPEAT = timedelta(days=7)
 
 
@@ -219,7 +220,8 @@ class WorkshopManager:
             "machines": views,
             "stock": stock_rows,
             "low_stock": [r for r in stock_rows if low_stock(r, low)],
-            "jobs": list(reversed(recent)),
+            # Bounded: the view is pushed on every update, and short laser jobs add up quickly.
+            "jobs": list(reversed(recent[-MAX_SENT_JOBS:])),
             "timeline": timeline,
             "period_starts": {key: start.isoformat() for key, start in starts.items()},
             "stats": {key: period_stats(recent, start) for key, start in starts.items()},
@@ -319,7 +321,9 @@ class WorkshopManager:
         for row in rows:
             identity = row.get("spool_id") or row["name"]
             key = f"{row['source']}:{row['entity_id']}:{identity}"
-            if not low_stock(row, low):
+            # An empty spool is not "low" in the panel, but it still deserves a notification.
+            grams = row["remaining_g"]
+            if grams is None or grams >= low:
                 sent.pop(key, None)
                 continue
             last = dt_util.parse_datetime(sent.get(key) or "")

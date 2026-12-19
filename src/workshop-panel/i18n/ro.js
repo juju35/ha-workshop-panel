@@ -63,6 +63,7 @@ export default {
   cost_estimate: "Cost până acum",
   camera: "Cameră video",
   model: "Model",
+  live: "Live",
   no_camera: "Fără cameră",
   pause: "Pauză",
   resume: "Reia",

@@ -63,6 +63,7 @@ export default {
   cost_estimate: "Витрати на цей момент",
   camera: "Камера",
   model: "Модель",
+  live: "Наживо",
   no_camera: "Немає камери",
   pause: "Пауза",
   resume: "Продовжити",
