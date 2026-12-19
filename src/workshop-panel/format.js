@@ -1,0 +1,47 @@
+// ── Formatting ──
+export const wsEsc = (value) =>
+  String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+export const wsNum = (value, locale, digits = 0) =>
+  value === null || value === undefined || Number.isNaN(Number(value))
+    ? "—"
+    : new Intl.NumberFormat(locale, { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(Number(value));
+
+export const wsMoney = (value, locale, currency) => {
+  if (value === null || value === undefined) return "—";
+  try {
+    return new Intl.NumberFormat(locale, { style: "currency", currency: currency || "EUR" }).format(value);
+  } catch (_err) {
+    return `${wsNum(value, locale, 2)} ${currency || ""}`.trim();
+  }
+};
+
+// Minutes → "1 h 15", "12 min".
+export const wsDuration = (minutes, locale) => {
+  if (minutes === null || minutes === undefined) return "—";
+  const m = Math.max(0, Math.round(minutes));
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  const rest = m % 60;
+  return rest ? `${wsNum(h, locale)} h ${String(rest).padStart(2, "0")}` : `${wsNum(h, locale)} h`;
+};
+
+export const wsTime = (date, locale) =>
+  date ? new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(date instanceof Date ? date : new Date(date)) : "—";
+
+export const wsDay = (date, locale) =>
+  date ? new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(date instanceof Date ? date : new Date(date)) : "—";
+
+// Grams → "840 g", "2,4 kg".
+export const wsMass = (grams, locale) =>
+  grams === null || grams === undefined ? "—" : grams >= 1000 ? `${wsNum(grams / 1000, locale, 1)} kg` : `${wsNum(grams, locale)} g`;
+
+// The end of a job: its end-time entity, else now + the remaining minutes.
+export const wsEnd = (m) => {
+  if (m.end_time && !Number.isNaN(Date.parse(m.end_time))) return new Date(m.end_time);
+  if (m.remaining_min !== null && m.remaining_min !== undefined) return new Date(Date.now() + m.remaining_min * 60000);
+  return null;
+};
+
+export const wsIcon = (path, size = 18, color = "currentColor") =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;

@@ -1,0 +1,316 @@
+"""Machines of the workshop: found from their integrations' devices, or added by hand from entities.
+
+Everything here reads the registries and the states only: the manager calls it at each evaluation.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+from homeassistant.core import HomeAssistant, State
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+
+from . import const as k
+
+# Roles found on an integration's entities, most specific first: a word of the role must appear in the entity's
+# object id, translation key or original name (words joined by "_"). A target is tried before its temperature.
+ROLE_WORDS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
+    # (role, domains, words)
+    ("nozzle_target", ("sensor", "number"), ("target_nozzle", "nozzle_target", "target_nozzle_temperature")),
+    ("bed_target", ("sensor", "number"), ("target_bed", "bed_target", "target_bed_temperature")),
+    ("total_layers", ("sensor",), ("total_layer_count", "total_layers", "total_layer", "layer_count")),
+    ("layer", ("sensor",), ("current_layer", "layer")),
+    ("progress", ("sensor",), ("print_progress", "job_percentage", "percent_complete", "progress")),
+    ("remaining", ("sensor",), ("remaining_time", "time_remaining", "print_time_left", "time_left", "remaining")),
+    ("end_time", ("sensor",), ("end_time", "estimated_finish_time", "finish_time", "estimated_end", "job_end")),
+    ("job_name", ("sensor",), ("task_name", "gcode_filename", "current_file", "file_name", "print_name", "job_name")),
+    ("status", ("sensor",), ("print_status", "current_stage", "printer_state", "current_state", "status", "state")),
+    ("nozzle", ("sensor",), ("nozzle_temperature", "nozzle_temp", "extruder_temperature", "hotend", "tool0", "nozzle")),
+    ("bed", ("sensor",), ("bed_temperature", "heater_bed", "bed_temp", "bed")),
+    ("chamber", ("sensor",), ("chamber_temperature", "chamber_temp", "chamber", "enclosure")),
+    ("weight", ("sensor",), ("print_weight", "filament_used", "used_weight", "print_volume")),
+    ("error", ("binary_sensor", "sensor"), ("print_error", "hms_errors", "hms", "error")),
+    ("light", ("light",), ("chamber_light", "light")),
+    ("camera", ("camera",), ("camera", "chamber", "")),
+    ("cover", ("image",), ("cover_image", "cover", "thumbnail", "preview")),
+    ("pause", ("button",), ("pause",)),
+    ("resume", ("button",), ("resume",)),
+    ("stop", ("button",), ("stop", "cancel")),
+)
+
+STATE_WORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (k.STATE_ERROR, ("error", "fault")),
+    (k.STATE_FAILED, ("fail",)),
+    (k.STATE_PAUSED, ("pause",)),
+    (k.STATE_PREPARING, ("prepar", "heat", "slic", "init", "level", "calibrat", "homing", "change_filament")),
+    (k.STATE_FINISHED, ("finish", "complete", "done", "success")),
+    (k.STATE_RUNNING, ("print", "running", "busy", "work", "engrav", "cut", "mill", "carv", "expos", "dry")),
+    (k.STATE_OFFLINE, ("offline", "unavailable", "disconnect")),
+    (k.STATE_IDLE, ("idle", "standby", "ready", "operational", "cancel", "stopped", "unknown", "off")),
+)
+
+
+@dataclass
+class Machine:
+    """A machine or a piece of equipment, and the entities that describe it."""
+
+    id: str
+    name: str
+    kind: str
+    brand: str = ""
+    model: str = ""
+    integration: str = ""
+    manual: bool = False
+    device_id: str | None = None
+    entities: dict[str, str] = field(default_factory=dict)
+    sub_devices: list[str] = field(default_factory=list)  # e.g. the AMS units of a Bambu Lab printer
+    settings: dict[str, Any] = field(default_factory=dict)
+
+
+def _words(entry: er.RegistryEntry) -> str:
+    object_id = entry.entity_id.split(".", 1)[1]
+    parts = [object_id, entry.translation_key or "", (entry.original_name or "").lower().replace(" ", "_")]
+    return " ".join(parts)
+
+
+def match_roles(entries: Iterable[er.RegistryEntry]) -> dict[str, str]:
+    """The role of each entity of a device: the first role whose words it holds, one entity per role."""
+    roles: dict[str, str] = {}
+    pending = sorted(entries, key=lambda e: e.entity_id)
+    taken: set[str] = set()
+    for role, domains, words in ROLE_WORDS:
+        for entry in pending:
+            if entry.entity_id in taken or entry.domain not in domains:
+                continue
+            text = _words(entry)
+            if any(w == "" or re.search(rf"(^|[_ ]){re.escape(w)}($|[_ ])", text) for w in words):
+                roles[role] = entry.entity_id
+                taken.add(entry.entity_id)
+                break
+    for entry in pending:
+        if entry.entity_id in taken:
+            continue
+        dc = entry.device_class or entry.original_device_class
+        if entry.domain == "sensor" and dc == "power" and "power" not in roles:
+            roles["power"] = entry.entity_id
+        elif entry.domain == "sensor" and dc == "energy" and "energy" not in roles:
+            roles["energy"] = entry.entity_id
+        elif entry.domain == "sensor" and dc == "humidity" and "humidity" not in roles:
+            roles["humidity"] = entry.entity_id
+        elif entry.domain == "sensor" and dc == "temperature" and "temperature" not in roles:
+            roles["temperature"] = entry.entity_id
+        elif (
+            entry.domain == "switch"
+            and "switch" not in roles
+            and re.search(r"power|plug|outlet|socket", entry.entity_id)
+        ):
+            roles["switch"] = entry.entity_id
+    return roles
+
+
+def machine_kind(domain: str, model: str) -> str:
+    kind = k.KNOWN_INTEGRATIONS[domain][0]
+    if kind == k.KIND_PRINTER and any(word in f"{model.lower()} " for word in k.RESIN_MODELS):
+        return k.KIND_RESIN
+    return kind
+
+
+def discover(hass: HomeAssistant) -> list[Machine]:
+    """The machines of the integrations the workshop knows, one per device (sub-devices joined to their printer)."""
+    dev_reg = dr.async_get(hass)
+    ent_reg = er.async_get(hass)
+    entries = {e.entry_id: e.domain for e in hass.config_entries.async_entries()}
+    machines: dict[str, Machine] = {}
+    subs: list[dr.DeviceEntry] = []
+    for device in dev_reg.devices.values():
+        if device.disabled_by:
+            continue
+        domains = [entries.get(eid) for eid in device.config_entries]
+        domain = next((d for d in domains if d in k.KNOWN_INTEGRATIONS), None)
+        if domain is None:
+            continue
+        if device.via_device_id:
+            subs.append(device)
+            continue
+        model = device.model or ""
+        machine = Machine(
+            id=f"device_{device.id}",
+            name=device.name_by_user or device.name or model or domain,
+            kind=machine_kind(domain, model),
+            brand=k.KNOWN_INTEGRATIONS[domain][1]
+            if domain not in ("octoprint", "moonraker")
+            else (device.manufacturer or ""),
+            model=model,
+            integration=domain,
+            device_id=device.id,
+        )
+        machine.entities = match_roles(er.async_entries_for_device(ent_reg, device.id))
+        machines[device.id] = machine
+    for device in subs:
+        if (parent := machines.get(device.via_device_id or "")) is not None:
+            parent.sub_devices.append(device.id)
+    return list(machines.values())
+
+
+def manual_machine(machine_id: str, conf: Mapping[str, Any]) -> Machine:
+    """A machine added by hand: its kind, name and the entities of its roles."""
+    entities = {role: eid for role, eid in (conf.get("entities") or {}).items() if role in k.ROLES and eid}
+    return Machine(
+        id=machine_id,
+        name=str(conf.get("name") or machine_id),
+        kind=conf.get("kind") if conf.get("kind") in k.KINDS else k.KIND_PRINTER,
+        brand=str(conf.get("brand") or ""),
+        model=str(conf.get("model") or ""),
+        manual=True,
+        entities=entities,
+    )
+
+
+def all_machines(hass: HomeAssistant, overrides: Mapping[str, Mapping[str, Any]]) -> list[Machine]:
+    """Found machines with their overrides (name, kind, entities, settings), then the ones added by hand."""
+    found = discover(hass)
+    known = {m.id for m in found}
+    result: list[Machine] = []
+    for machine in found:
+        conf = overrides.get(machine.id) or {}
+        machine.settings = dict(conf)
+        if conf.get("name"):
+            machine.name = str(conf["name"])
+        if conf.get("kind") in k.KINDS:
+            machine.kind = conf["kind"]
+        machine.brand = str(conf.get("brand") or machine.brand)
+        machine.model = str(conf.get("model") or machine.model)
+        machine.entities.update({r: e for r, e in (conf.get("entities") or {}).items() if r in k.ROLES and e})
+        result.append(machine)
+    for machine_id, conf in overrides.items():
+        if machine_id not in known and conf.get("manual"):
+            machine = manual_machine(machine_id, conf)
+            machine.settings = dict(conf)
+            result.append(machine)
+    order = {kind: i for i, kind in enumerate(k.KINDS)}
+    return sorted(result, key=lambda m: (order.get(m.kind, 99), m.name.lower()))
+
+
+# ── State ──
+
+
+def number(state: State | None) -> float | None:
+    if state is None:
+        return None
+    try:
+        return float(state.state)
+    except (TypeError, ValueError):
+        return None
+
+
+def normalise(text: str | None) -> str | None:
+    """A status text of any integration → one of the workshop's states (None when it says nothing)."""
+    if text is None:
+        return None
+    value = str(text).strip().lower().replace(" ", "_").replace("-", "_")
+    if value in ("", "none"):
+        return None
+    for state, words in STATE_WORDS:
+        if any(w in value for w in words):
+            return state
+    return None
+
+
+def machine_state(hass: HomeAssistant, machine: Machine) -> str:
+    """The normalised state: the status entity first, else activity (binary sensor, power, progress)."""
+    get = hass.states.get
+    ents = machine.entities
+    status = get(ents["status"]) if "status" in ents else None
+    error = get(ents["error"]) if "error" in ents else None
+    if error is not None and (error.state == "on" or (number(error) or 0) > 0):
+        return k.STATE_ERROR
+    if status is not None:
+        if status.state == "unavailable":
+            return k.STATE_OFFLINE
+        if (state := normalise(status.state)) is not None:
+            return state
+    switch = get(ents["switch"]) if "switch" in ents else None
+    if switch is not None and switch.state == "off":
+        return k.STATE_OFFLINE
+    running = get(ents["running"]) if "running" in ents else None
+    if running is not None:
+        if running.state == "unavailable":
+            return k.STATE_OFFLINE
+        return k.STATE_RUNNING if running.state == "on" else k.STATE_IDLE
+    power = number(get(ents["power"])) if "power" in ents else None
+    if power is not None:
+        threshold = float(machine.settings.get("power_threshold") or 20)
+        return k.STATE_RUNNING if power >= threshold else k.STATE_IDLE
+    progress = number(get(ents["progress"])) if "progress" in ents else None
+    if progress is not None and 0 < progress < 100:
+        return k.STATE_RUNNING
+    if status is not None or switch is not None:
+        return k.STATE_IDLE
+    return k.STATE_OFFLINE if not ents else k.STATE_IDLE
+
+
+def _minutes(state: State | None) -> float | None:
+    """A remaining time in minutes (sensors in min, h or s)."""
+    value = number(state)
+    if value is None or state is None:
+        return None
+    unit = str(state.attributes.get("unit_of_measurement") or "min").lower()
+    return value * 60 if unit in ("h", "hours") else value / 60 if unit in ("s", "seconds") else value
+
+
+def snapshot(hass: HomeAssistant, machine: Machine, state: str) -> dict[str, Any]:
+    """What the panel shows of a machine."""
+    get = hass.states.get
+    ents = machine.entities
+
+    def val(role: str) -> float | None:
+        return number(get(ents[role])) if role in ents else None
+
+    def text(role: str) -> str | None:
+        st = get(ents[role]) if role in ents else None
+        return None if st is None or st.state in ("unknown", "unavailable", "") else st.state
+
+    progress = val("progress")
+    if progress is not None and progress <= 1 and machine.integration == "octoprint":
+        progress *= 100
+    light = get(ents["light"]) if "light" in ents else None
+    switch = get(ents["switch"]) if "switch" in ents else None
+    return {
+        "id": machine.id,
+        "name": machine.name,
+        "kind": machine.kind,
+        "brand": machine.brand,
+        "model": machine.model,
+        "integration": machine.integration,
+        "manual": machine.manual,
+        "hidden": bool(machine.settings.get(k.CONF_HIDDEN)),
+        "drawing": machine.settings.get("drawing") or None,
+        "device_id": machine.device_id,
+        "entities": dict(ents),
+        "state": state,
+        "status_text": text("status"),
+        "progress": None if progress is None else round(max(0.0, min(100.0, progress)), 1),
+        "remaining_min": _minutes(get(ents["remaining"])) if "remaining" in ents else None,
+        "end_time": text("end_time"),
+        "job": text("job_name"),
+        "layer": val("layer"),
+        "total_layers": val("total_layers"),
+        "nozzle": val("nozzle"),
+        "nozzle_target": val("nozzle_target"),
+        "bed": val("bed"),
+        "bed_target": val("bed_target"),
+        "chamber": val("chamber"),
+        "temperature": val("temperature"),
+        "humidity": val("humidity"),
+        "power_w": val("power"),
+        "light_on": None if light is None else light.state == "on",
+        "switch_on": None if switch is None else switch.state == "on",
+        "camera": ents.get("camera"),
+        "cover": ents.get("cover"),
+        "error": text("error") if state == k.STATE_ERROR else None,
+        "actions": [a for a in ("pause", "resume", "stop") if a in ents],
+    }

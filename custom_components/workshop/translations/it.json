@@ -1,0 +1,29 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Officina",
+        "description": "Aggiunge il pannello Officina: stampanti 3D, stampanti a resina, laser, CNC, essiccatori ed estrattori trovati dalle loro integrazioni. Il resto si imposta nel pannello."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Già configurato"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "running": {
+        "name": "Macchine in funzione"
+      },
+      "alerts": {
+        "name": "Avvisi"
+      },
+      "low_stock": {
+        "name": "Bobine con scorta bassa"
+      },
+      "month_cost": {
+        "name": "Costo del mese"
+      }
+    }
+  }
+}

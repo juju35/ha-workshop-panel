@@ -1,0 +1,29 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Taller",
+        "description": "Añade el panel Taller: impresoras 3D, impresoras de resina, láseres, CNC, secadores y extractores encontrados por sus integraciones. El resto se ajusta en el panel."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Ya configurado"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "running": {
+        "name": "Máquinas en marcha"
+      },
+      "alerts": {
+        "name": "Alertas"
+      },
+      "low_stock": {
+        "name": "Bobinas con poco stock"
+      },
+      "month_cost": {
+        "name": "Coste de este mes"
+      }
+    }
+  }
+}

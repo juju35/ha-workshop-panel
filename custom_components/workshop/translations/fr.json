@@ -1,0 +1,29 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Atelier",
+        "description": "Ajoute le panneau Atelier : imprimantes 3D, imprimantes résine, lasers, CNC, séchoirs et extracteurs trouvés via leurs intégrations. Le reste se règle dans le panneau."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Déjà configuré"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "running": {
+        "name": "Machines en marche"
+      },
+      "alerts": {
+        "name": "Alertes"
+      },
+      "low_stock": {
+        "name": "Bobines en stock faible"
+      },
+      "month_cost": {
+        "name": "Coût du mois"
+      }
+    }
+  }
+}

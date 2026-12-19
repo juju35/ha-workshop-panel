@@ -1,0 +1,97 @@
+// ── Machine cards shared by the tabs: the full card, the compact row, the bench tile, a spool row ──
+import { WS_ACTIVE, WS_MATERIAL_COLORS, WS_TONE } from "./constants.js";
+import { drawingSvg } from "./drawings.js";
+import { wsEnd, wsEsc, wsIcon, wsMass, wsNum, wsTime } from "./format.js";
+
+export class WorkshopCards {
+  // The camera picture (refreshed at each update), or the machine's drawing when it has none.
+  _media(m) {
+    const cam = m.camera && this._hass.states[m.camera];
+    const cover = m.cover && this._hass.states[m.cover];
+    const which = this._ui.media?.[m.id] || "camera";
+    const src = which === "model" && cover ? cover.attributes.entity_picture : cam?.attributes?.entity_picture;
+    const toggle =
+      cam && cover
+        ? `<div class="seg"><button class="${which === "camera" ? "on" : ""}" data-action="media" data-machine="${m.id}" data-media="camera">${this._t("camera")}</button><button class="${which === "model" ? "on" : ""}" data-action="media" data-machine="${m.id}" data-media="model">${this._t("model")}</button></div>`
+        : "";
+    const inner = src
+      ? `<img class="cam" alt="${wsEsc(m.name)}" src="${wsEsc(`${src}${src.includes("?") ? "&" : "?"}t=${Math.floor(Date.now() / 10000)}`)}">`
+      : `<div class="art">${drawingSvg(m, 'width="70%" height="80%"', WS_ACTIVE.includes(m.state))}</div>`;
+    return `<div class="media">${inner}${toggle}</div>`;
+  }
+
+  _do_media(el) {
+    this._ui.media = { ...(this._ui.media || {}), [el.dataset.machine]: el.dataset.media };
+    this._render();
+  }
+
+  _pill(m) {
+    return `<span class="pill ${WS_TONE[m.state] || "idle"}">${wsEsc(this._stateLabel(m))}</span>`;
+  }
+
+  _actions(m) {
+    const btn = (op, label, icon, cls = "") => `<button class="btn ${cls}" data-action="machine" data-machine="${m.id}" data-op="${op}">${icon ? wsIcon(icon, 16) : ""}${label}</button>`;
+    const out = [];
+    if (m.actions.includes("pause") && m.state === "running") out.push(btn("pause", this._t("pause"), "M8 5v14M16 5v14"));
+    if (m.actions.includes("resume") && m.state === "paused") out.push(btn("resume", this._t("resume"), "M7 5l12 7-12 7z"));
+    if (m.actions.includes("stop") && WS_ACTIVE.includes(m.state)) out.push(btn("stop", this._t("stop"), "M6 6h12v12H6z", "danger"));
+    if (m.light_on !== null) out.push(btn("light", this._t("light"), "M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z", m.light_on ? "on" : ""));
+    if (m.switch_on !== null) out.push(btn(m.switch_on ? "power_off" : "power_on", this._t(m.switch_on ? "power_off" : "power_on"), "M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0", m.switch_on ? "on" : ""));
+    return out.join("");
+  }
+
+  _tiles(m) {
+    const loc = this._locale;
+    const tile = (label, value) => `<div class="tile"><div class="lbl">${label}</div><strong>${value}</strong></div>`;
+    const end = wsEnd(m);
+    const out = [];
+    if (WS_ACTIVE.includes(m.state)) out.push(tile(this._t("end"), end ? wsTime(end, loc) : this._remaining(m)));
+    if (m.layer !== null && m.total_layers) out.push(tile(this._t("layers"), `${wsNum(m.layer, loc)} / ${wsNum(m.total_layers, loc)}`));
+    if (m.nozzle !== null) out.push(tile(this._t("nozzle"), this._temp(m.nozzle, m.nozzle_target)));
+    if (m.bed !== null) out.push(tile(this._t("bed"), this._temp(m.bed, m.bed_target)));
+    if (m.chamber !== null) out.push(tile(this._t("chamber"), this._temp(m.chamber)));
+    if (m.temperature !== null) out.push(tile(this._t("temperature"), this._temp(m.temperature)));
+    if (m.humidity !== null) out.push(tile(this._t("humidity"), `${wsNum(m.humidity, loc)} %`));
+    if (m.power_w !== null) out.push(tile(this._t("power"), `${wsNum(m.power_w, loc)} W`));
+    if (m.job_cost !== null && m.job_cost !== undefined) out.push(tile(this._t("cost_estimate"), this._money(m.job_cost)));
+    return out.join("");
+  }
+
+  _fullCard(m) {
+    const p = m.progress;
+    const bar =
+      p !== null && WS_ACTIVE.includes(m.state)
+        ? `<div class="progress"><span class="lbl">${this._t("progress")}</span><div class="bar big"><div style="width:${p}%"></div></div><strong>${wsNum(p, this._locale)} %</strong></div>`
+        : "";
+    const sub = [m.brand, m.model].filter(Boolean).join(" ");
+    const error = m.error ? `<div class="err">${wsIcon("M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", 16)}${wsEsc(m.error)}</div>` : "";
+    return `<article class="full">${this._media(m)}<div class="full-body"><div class="row wrap"><strong class="mname">${wsEsc(m.name)}</strong><span class="lbl">${wsEsc(sub)}</span>${this._pill(m)}<span class="grow"></span>${this._actions(m)}</div>${
+      m.job ? `<div class="job">${wsEsc(m.job)}</div>` : ""
+    }${error}${bar}<div class="tiles">${this._tiles(m)}</div></div></article>`;
+  }
+
+  _compactRow(m) {
+    const end = wsEnd(m);
+    const tone = WS_TONE[m.state] || "idle";
+    return `<button class="crow" data-action="select" data-machine="${m.id}"><span class="dot ${tone}"></span><span class="cname"><strong>${wsEsc(m.name)}</strong> <span class="lbl">${wsEsc(m.model || "")}</span></span><span class="cjob">${wsEsc(m.job || this._stateLabel(m))}</span><span class="cbar"><span class="bar"><span style="width:${m.progress || 0}%"></span></span><strong>${m.progress !== null ? `${wsNum(m.progress, this._locale)} %` : ""}</strong></span><strong class="cend">${end ? wsTime(end, this._locale) : ""}</strong>${wsIcon("M9 6l6 6-6 6", 16)}</button>`;
+  }
+
+  _benchTile(m, selected) {
+    const tone = WS_TONE[m.state] || "idle";
+    const bar = WS_ACTIVE.includes(m.state) && m.progress !== null ? `<div class="bar"><div style="width:${m.progress}%"></div></div>` : "";
+    return `<button class="station${selected ? " sel" : ""}" data-action="select" data-machine="${m.id}" aria-pressed="${selected}"><div class="srow">${drawingSvg(m, 'width="64" height="54"', WS_ACTIVE.includes(m.state))}<span class="dot ${tone}"></span></div><strong>${wsEsc(m.name)}</strong><span class="st ${tone}">${wsEsc(this._stateLabel(m))}</span>${bar}</button>`;
+  }
+
+  _spool(color, material, size = 30) {
+    const c = color || WS_MATERIAL_COLORS[String(material || "").toUpperCase().split(/[-+ ]/)[0]] || "#9ca3af";
+    return `<svg width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="${wsEsc(c)}" stroke="rgba(0,0,0,.25)"/><circle cx="20" cy="20" r="13" fill="none" stroke="rgba(255,255,255,.35)"/><circle cx="20" cy="20" r="8" fill="#e5e7eb" stroke="#374151" stroke-width="2"/><circle cx="20" cy="20" r="3" fill="#374151"/></svg>`;
+  }
+
+  _slotRow(s, index) {
+    const pct = s.remain_pct;
+    const grams = s.grams !== null && s.grams !== undefined ? wsMass(s.grams, this._locale) : "";
+    return `<div class="slot${s.active ? " active" : ""}"><span class="lbl idx">${index}</span>${this._spool(s.empty ? "#e5e7eb" : s.color, s.material)}<div class="grow"><strong>${wsEsc(s.empty ? this._t("empty") : s.name || s.material)}</strong>${
+      s.active ? ` <span class="inuse">${this._t("in_use")}</span>` : ""
+    }<div class="lbl">${wsEsc(s.material)}</div></div><div class="sbar">${pct !== null ? `<div class="bar"><div class="${pct < 10 ? "low" : ""}" style="width:${pct}%"></div></div>` : ""}</div><span class="lbl num">${[grams, pct !== null ? `${wsNum(pct, this._locale)} %` : ""].filter(Boolean).join(" · ")}</span></div>`;
+  }
+}

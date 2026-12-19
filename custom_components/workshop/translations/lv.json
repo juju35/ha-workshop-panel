@@ -1,0 +1,29 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Darbnīca",
+        "description": "Pievieno paneli Darbnīca: 3D printerus, sveķu printerus, lāzerus, CNC, žāvētājus un nosūcējus, kas atrasti caur to integrācijām. Pārējo iestata panelī."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Jau iestatīts"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "running": {
+        "name": "Strādājošās mašīnas"
+      },
+      "alerts": {
+        "name": "Brīdinājumi"
+      },
+      "low_stock": {
+        "name": "Spoles ar mazu krājumu"
+      },
+      "month_cost": {
+        "name": "Izmaksas šomēnes"
+      }
+    }
+  }
+}

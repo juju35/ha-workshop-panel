@@ -1,0 +1,29 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Werkstatt",
+        "description": "Fügt das Werkstatt-Panel hinzu: 3D-Drucker, Resin-Drucker, Laser, CNC, Trockner und Absauger aus ihren Integrationen. Alles Weitere wird im Panel eingestellt."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Bereits eingerichtet"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "running": {
+        "name": "Laufende Maschinen"
+      },
+      "alerts": {
+        "name": "Warnungen"
+      },
+      "low_stock": {
+        "name": "Spulen mit geringem Bestand"
+      },
+      "month_cost": {
+        "name": "Kosten diesen Monat"
+      }
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Radionica",
+        "description": "Dodaje panel Radionica: 3D štampače, smolne štampače, lasere, CNC, sušače i odsisivače pronađene preko njihovih integracija. Ostalo se podešava u panelu."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Već podešeno"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "running": {
+        "name": "Mašine u radu"
+      },
+      "alerts": {
+        "name": "Upozorenja"
+      },
+      "low_stock": {
+        "name": "Kalemovi sa malim zalihama"
+      },
+      "month_cost": {
+        "name": "Trošak ovog meseca"
+      }
+    }
+  }
+}

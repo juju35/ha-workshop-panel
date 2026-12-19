@@ -1,0 +1,15 @@
+{
+  "domain": "workshop",
+  "name": "Workshop",
+  "after_dependencies": ["frontend", "http", "notify", "websocket_api"],
+  "categories": ["3d_printing"],
+  "codeowners": ["@juju35"],
+  "config_flow": true,
+  "documentation": "https://github.com/juju35/ha-workshop-panel",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/juju35/ha-workshop-panel/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "1.0.0"
+}

@@ -1,0 +1,29 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Verkstad",
+        "description": "Lägger till verkstadspanelen: 3D-skrivare, resinskrivare, lasrar, CNC, torkar och utsug som hittas via sina integrationer. Resten ställs in i panelen."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Redan konfigurerad"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "running": {
+        "name": "Maskiner i drift"
+      },
+      "alerts": {
+        "name": "Varningar"
+      },
+      "low_stock": {
+        "name": "Spolar med lågt lager"
+      },
+      "month_cost": {
+        "name": "Kostnad denna månad"
+      }
+    }
+  }
+}

@@ -1,0 +1,191 @@
+"""WebSocket commands of the panel: follow the workshop, act on a machine, keep the settings and the upkeep tasks."""
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+import voluptuous as vol
+from homeassistant.components import websocket_api
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+
+from . import const as k
+
+ACTIONS = ("pause", "resume", "stop", "light", "power_on", "power_off")
+SETTINGS = {
+    vol.Optional(k.CONF_ELECTRICITY_PRICE): vol.All(vol.Coerce(float), vol.Range(min=0)),
+    vol.Optional(k.CONF_FILAMENT_PRICE): vol.All(vol.Coerce(float), vol.Range(min=0)),
+    vol.Optional(k.CONF_RESIN_PRICE): vol.All(vol.Coerce(float), vol.Range(min=0)),
+    vol.Optional(k.CONF_WEAR_PRICE): vol.All(vol.Coerce(float), vol.Range(min=0)),
+    vol.Optional(k.CONF_NOTIFY): str,
+    vol.Optional(k.CONF_NOTIFY_END): bool,
+    vol.Optional(k.CONF_NOTIFY_ERROR): bool,
+    vol.Optional(k.CONF_NOTIFY_LOW_STOCK): bool,
+    vol.Optional(k.CONF_LOW_STOCK_GRAMS): vol.All(vol.Coerce(float), vol.Range(min=0)),
+    vol.Optional(k.CONF_AUTO_OFF): bool,
+    vol.Optional(k.CONF_AUTO_OFF_TEMP): vol.All(vol.Coerce(float), vol.Range(min=0, max=150)),
+    vol.Optional(k.CONF_AUTO_OFF_DELAY): vol.All(vol.Coerce(float), vol.Range(min=0, max=240)),
+    vol.Optional(k.CONF_EXTRACTOR_FOLLOW): bool,
+    vol.Optional(k.CONF_EXTRACTOR_DELAY): vol.All(vol.Coerce(float), vol.Range(min=0, max=120)),
+    vol.Optional(k.CONF_HIDE_HEADER): vol.In(("off", "non_admins", "everyone")),
+    vol.Optional(k.CONF_BADGE): bool,
+    vol.Optional(k.CONF_SOURCES): [vol.In(k.SOURCES)],
+}
+MACHINE = {
+    vol.Optional("name"): str,
+    vol.Optional("kind"): vol.In(k.KINDS),
+    vol.Optional("brand"): str,
+    vol.Optional("model"): str,
+    vol.Optional("drawing"): str,
+    vol.Optional(k.CONF_HIDDEN): bool,
+    vol.Optional("entities"): {vol.In(k.ROLES): vol.Any(str, None)},
+    vol.Optional("power_threshold"): vol.All(vol.Coerce(float), vol.Range(min=0)),
+    vol.Optional(k.CONF_AUTO_OFF): bool,
+    vol.Optional("needs_extraction"): bool,
+}
+OPTIONAL_NUMBER = vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0)))
+
+
+def _entry(hass: HomeAssistant) -> ConfigEntry | None:
+    entries = hass.config_entries.async_entries(k.DOMAIN, include_ignore=False)
+    return entries[0] if entries else None
+
+
+def _manager(hass: HomeAssistant) -> Any:
+    entry = _entry(hass)
+    if entry is None or entry.state not in (ConfigEntryState.LOADED, ConfigEntryState.SETUP_IN_PROGRESS):
+        return None
+    return getattr(entry, "runtime_data", None)
+
+
+@callback
+def async_register(hass: HomeAssistant) -> None:
+    for command in (ws_subscribe, ws_action, ws_settings, ws_machine, ws_machine_delete, ws_task):
+        websocket_api.async_register_command(hass, command)
+
+
+def _not_loaded(connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    connection.send_error(msg["id"], "not_loaded", "Workshop is not loaded")
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): f"{k.DOMAIN}/subscribe"})
+@callback
+def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Everything the panel shows, sent now and again at each evaluation."""
+    if _manager(hass) is None:
+        _not_loaded(connection, msg)
+        return
+
+    @callback
+    def forward() -> None:
+        if (manager := _manager(hass)) is not None:
+            connection.send_message(websocket_api.event_message(msg["id"], manager.view))
+
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, k.SIGNAL_UPDATE, forward)
+    connection.send_result(msg["id"])
+    forward()
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{k.DOMAIN}/action", vol.Required("machine"): str, vol.Required("action"): vol.In(ACTIONS)}
+)
+@websocket_api.async_response
+async def ws_action(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    if (manager := _manager(hass)) is None:
+        _not_loaded(connection, msg)
+        return
+    try:
+        await manager.async_action(msg["machine"], msg["action"])
+    except (KeyError, ValueError) as err:
+        connection.send_error(msg["id"], "invalid", str(err))
+        return
+    connection.send_result(msg["id"])
+
+
+def _save(hass: HomeAssistant, entry: ConfigEntry, options: dict[str, Any]) -> None:
+    hass.config_entries.async_update_entry(entry, options=options)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): f"{k.DOMAIN}/settings", vol.Required("settings"): SETTINGS})
+@callback
+def ws_settings(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    if (entry := _entry(hass)) is None:
+        _not_loaded(connection, msg)
+        return
+    _save(hass, entry, {**entry.options, **msg["settings"]})
+    connection.send_result(msg["id"])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{k.DOMAIN}/machine", vol.Optional("machine"): str, vol.Required("settings"): MACHINE}
+)
+@callback
+def ws_machine(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Change a machine found by itself, or add / change one added by hand (no `machine`: a new one)."""
+    if (entry := _entry(hass)) is None:
+        _not_loaded(connection, msg)
+        return
+    machines = dict(entry.options.get(k.CONF_MACHINES, {}))
+    machine_id = msg.get("machine") or f"manual_{uuid.uuid4().hex[:8]}"
+    conf = {**machines.get(machine_id, {}), **msg["settings"]}
+    if machine_id.startswith("manual_"):
+        conf["manual"] = True
+    if "entities" in conf:
+        conf["entities"] = {r: e for r, e in conf["entities"].items() if e}
+    machines[machine_id] = conf
+    _save(hass, entry, {**entry.options, k.CONF_MACHINES: machines})
+    connection.send_result(msg["id"], {"machine": machine_id})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): f"{k.DOMAIN}/machine/delete", vol.Required("machine"): str})
+@callback
+def ws_machine_delete(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Forget a machine added by hand, or the changes made to a found one."""
+    if (entry := _entry(hass)) is None:
+        _not_loaded(connection, msg)
+        return
+    machines = {key: value for key, value in entry.options.get(k.CONF_MACHINES, {}).items() if key != msg["machine"]}
+    _save(hass, entry, {**entry.options, k.CONF_MACHINES: machines})
+    connection.send_result(msg["id"])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{k.DOMAIN}/task",
+        vol.Required("op"): vol.In(("add", "done", "delete", "update")),
+        vol.Optional("task"): str,
+        vol.Optional("machine"): str,
+        vol.Optional("name"): str,
+        vol.Optional("every_hours"): OPTIONAL_NUMBER,
+        vol.Optional("every_jobs"): OPTIONAL_NUMBER,
+        vol.Optional("every_days"): OPTIONAL_NUMBER,
+    }
+)
+@websocket_api.async_response
+async def ws_task(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    if (manager := _manager(hass)) is None:
+        _not_loaded(connection, msg)
+        return
+    payload = {key: value for key, value in msg.items() if key not in ("type", "op", "id", "task")}
+    if "task" in msg:
+        payload["id"] = msg["task"]
+    if msg["op"] == "add" and not payload.get("machine"):
+        connection.send_error(msg["id"], "invalid", "machine is required")
+        return
+    if msg["op"] != "add" and not payload.get("id"):
+        connection.send_error(msg["id"], "invalid", "task is required")
+        return
+    try:
+        await manager.async_task(msg["op"], payload)
+    except KeyError as err:
+        connection.send_error(msg["id"], "not_found", str(err))
+        return
+    connection.send_result(msg["id"])

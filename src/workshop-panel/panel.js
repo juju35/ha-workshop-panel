@@ -1,0 +1,334 @@
+// ── The panel ──
+// Lifecycle, the subscription to the integration, the top bar and the tabs; each tab draws its own content
+// (overview-tab.js, machines-tab.js…), copied onto this class by register.js.
+import { WS_ACTIVE, WS_TABS, WS_TONE } from "./constants.js";
+import { wsDuration, wsEsc, wsIcon, wsMoney, wsNum } from "./format.js";
+import { wsHeaderScene } from "./header.js";
+import { wsLocale, wsStrings, wsText } from "./language.js";
+import { WS_STYLES } from "./styles.js";
+
+export class WorkshopPanel extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._view = null;
+    this._error = null;
+    this._tab = new URLSearchParams(location.search).get("tab") || "workshop";
+    if (!WS_TABS.some((t) => t.id === this._tab)) this._tab = "workshop";
+    this._ui = { kind: "all", selected: null, source: "all", material: "", color: "", search: "", period: "today", upkeepMachine: "all" };
+    this._folded = false;
+    this._confirm = null;
+    this.shadowRoot.addEventListener("click", (e) => this._onClick(e));
+    this.shadowRoot.addEventListener("change", (e) => this._onChange(e));
+    this.shadowRoot.addEventListener("input", (e) => this._onInput(e));
+    this.addEventListener("scroll", () => this._onScroll(), { passive: true });
+  }
+
+  set hass(hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    this._strings = wsStrings(hass.language);
+    this._locale = wsLocale(hass);
+    if (first) this._subscribe();
+    if (first || this._night !== !!hass.themes?.darkMode) {
+      this._night = !!hass.themes?.darkMode;
+      this.classList.toggle("night", this._night);
+      this._render();
+    }
+  }
+
+  get hass() {
+    return this._hass;
+  }
+
+  set narrow(value) {
+    if (this._narrow === value) return;
+    this._narrow = value;
+    if (this._hass) this._render();
+  }
+
+  disconnectedCallback() {
+    this._resize?.disconnect();
+    this._unsub?.then((unsub) => unsub()).catch(() => {});
+    this._unsub = null;
+  }
+
+  connectedCallback() {
+    if (this._hass && !this._unsub) this._subscribe();
+    // The scene is laid out for the panel's width: drawn again when the width changes by more than 80 px.
+    this._resize ??= new ResizeObserver(() => {
+      const w = Math.round((this.clientWidth || 0) / 80);
+      if (w !== this._width && this._hass) {
+        this._width = w;
+        this._renderTop();
+      }
+    });
+    this._resize.observe(this);
+  }
+
+  _t(key, values) {
+    return wsText(this._strings || {}, key, values);
+  }
+
+  _subscribe() {
+    this._unsub = this._hass.connection
+      .subscribeMessage(
+        (view) => {
+          this._view = view;
+          this._error = null;
+          this._render(true);
+        },
+        { type: "workshop/subscribe" },
+      )
+      .catch(() => {
+        this._error = "not_loaded";
+        this._render();
+      });
+  }
+
+  _ws(msg) {
+    return this._hass.callWS(msg);
+  }
+
+  // ── Rendering ──
+
+  _machines() {
+    return (this._view?.machines || []).filter((m) => !m.hidden);
+  }
+
+  _render(fromData = false) {
+    // A form being typed in is not redrawn under the user's fingers (its values would be lost).
+    if (fromData && this._typing()) {
+      this._renderTop();
+      return;
+    }
+    const root = this.shadowRoot;
+    const scroll = this.scrollTop;
+    root.innerHTML = `<style>${WS_STYLES}</style>${this._top()}<main class="tab-${this._tab}">${this._body()}</main>${this._dialog()}`;
+    this.scrollTop = scroll;
+    this._afterRender?.();
+  }
+
+  _renderTop() {
+    const top = this.shadowRoot.querySelector(".top");
+    if (top) top.outerHTML = this._top();
+    this._afterRender();
+  }
+
+  _typing() {
+    const el = this.shadowRoot.activeElement;
+    return !!el && ["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName);
+  }
+
+  _body() {
+    if (this._error) return `<div class="empty-state">${this._t("not_loaded")}</div>`;
+    if (!this._view) return `<div class="empty-state">${this._t("loading")}</div>`;
+    switch (this._tab) {
+      case "machines":
+        return this._machinesTab();
+      case "materials":
+        return this._materialsTab();
+      case "history":
+        return this._historyTab();
+      case "upkeep":
+        return this._upkeepTab();
+      case "settings":
+        return this._settingsTab();
+      default:
+        return this._overviewTab();
+    }
+  }
+
+  _headerHidden() {
+    const mode = this._view?.options?.hide_header || "off";
+    return mode === "everyone" || (mode === "non_admins" && !this._hass?.user?.is_admin);
+  }
+
+  _top() {
+    const machines = this._machines();
+    const running = machines.filter((m) => WS_ACTIVE.includes(m.state));
+    const alerts = this._view?.alerts || [];
+    const chips = [...machines.filter((m) => ["error", "failed"].includes(m.state)), ...running.filter((m) => !["error", "failed"].includes(m.state))];
+    const shown = chips.slice(0, this._narrow ? 0 : 3);
+    const chipHtml =
+      shown
+        .map((m) => {
+          const tone = WS_TONE[m.state] || "idle";
+          const info = ["error", "failed"].includes(m.state)
+            ? this._t(`state_${m.state}`)
+            : m.progress !== null
+              ? `${wsNum(m.progress, this._locale)} %`
+              : this._t(`state_${m.state}`);
+          return `<span class="chip"><span class="dot ${tone}"></span><strong>${wsEsc(m.name)}</strong><span>${wsEsc(info)}</span></span>`;
+        })
+        .join("") + (chips.length > shown.length && shown.length ? `<span class="chip">${this._t("more", { n: chips.length - shown.length })}</span>` : "");
+    const pill = alerts.length
+      ? `<span class="pill bad">${this._t("n_alerts", { n: alerts.length })}</span>`
+      : running.length
+        ? `<span class="pill warn">${this._t("n_running", { n: running.length })}</span>`
+        : `<span class="pill idle">${this._t("all_idle")}</span>`;
+    const dotTone = alerts.length ? "bad" : running.length ? "warn" : "ok";
+    const tabs = WS_TABS.map(
+      (t) =>
+        `<a href="?tab=${t.id}" data-tab="${t.id}" class="${t.id === this._tab ? "active" : ""}" aria-label="${wsEsc(this._t(`tab_${t.id}`))}"${t.id === this._tab ? ' aria-current="page"' : ""}>${wsIcon(t.icon, 18)}<span>${this._t(`tab_${t.id}`)}</span></a>`,
+    ).join("");
+    const menu = this._narrow ? `<ha-menu-button class="menu" aria-label="${wsEsc(this._t("menu"))}"></ha-menu-button>` : "";
+    const icon = `<div class="icon">${wsIcon(WS_TABS[4].icon, 22, "#fbbf24")}<span class="icon-dot ${dotTone}"></span></div>`;
+    const alertBtn = `<button class="round" data-action="alerts" aria-label="${wsEsc(this._t("alerts_button"))}">${wsIcon("M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0", 18, "currentColor")}${alerts.length ? `<span class="count">${alerts.length}</span>` : ""}</button>`;
+    const scene = this._headerHidden() ? "" : `<header class="hdr${this._night ? " night" : ""}">${wsHeaderScene(machines, this._night, this.clientWidth || 1280)}<div class="bar-content">${menu}${icon}<div class="titles"><div class="title-row"><h1>${this._t("title")}</h1>${pill}</div><div class="chips">${chipHtml || `<span class="sub">${this._t("subtitle")}</span>`}</div></div><span class="grow"></span>${alertBtn}</div></header>`;
+    return `<div class="top">${scene}<nav class="tabs">${tabs}</nav><div class="compact${this._folded || this._headerHidden() ? " shown" : ""}">${menu}${icon}<strong class="ctitle">${this._t("title")}</strong>${this._narrow ? "" : pill}<span class="grow"></span><div class="pills">${WS_TABS.map((t) => `<a href="?tab=${t.id}" data-tab="${t.id}" class="pill-tab${t.id === this._tab ? " active" : ""}" aria-label="${wsEsc(this._t(`tab_${t.id}`))}">${wsIcon(t.icon, 17)}</a>`).join("")}</div></div></div>`;
+  }
+
+  _afterRender() {
+    for (const el of this.shadowRoot.querySelectorAll("ha-menu-button")) {
+      el.hass = this._hass;
+      el.narrow = this._narrow;
+    }
+  }
+
+  _onScroll() {
+    const folded = this.scrollTop > 60;
+    if (folded === this._folded) return;
+    this._folded = folded;
+    this.shadowRoot.querySelector(".compact")?.classList.toggle("shown", folded || this._headerHidden());
+  }
+
+  _setTab(tab) {
+    this._tab = tab;
+    const url = new URL(location.href);
+    url.searchParams.set("tab", tab);
+    history.replaceState(history.state, "", url);
+    this._render();
+  }
+
+  // ── Events ──
+
+  _onClick(e) {
+    const tab = e.target.closest("[data-tab]");
+    if (tab) {
+      e.preventDefault();
+      this._setTab(tab.dataset.tab);
+      return;
+    }
+    const el = e.target.closest("[data-action]");
+    if (!el) {
+      if (this._confirm && e.target.closest(".backdrop") && !e.target.closest(".dialog")) this._closeDialog();
+      return;
+    }
+    const { action } = el.dataset;
+    const handler = this[`_do_${action}`];
+    if (handler) handler.call(this, el, e);
+  }
+
+  _onChange(e) {
+    const el = e.target.closest("[data-change]");
+    if (el) this[`_change_${el.dataset.change}`]?.call(this, el, e);
+  }
+
+  _onInput(e) {
+    const el = e.target.closest("[data-input]");
+    if (el) this[`_input_${el.dataset.input}`]?.call(this, el, e);
+  }
+
+  _do_alerts() {
+    this._tab = "workshop";
+    this._render();
+    this.shadowRoot.querySelector(".alerts")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  _do_select(el) {
+    this._ui.selected = el.dataset.machine;
+    this._render();
+  }
+
+  _do_kind(el) {
+    this._ui.kind = el.dataset.kind;
+    this._render();
+  }
+
+  _do_open(el) {
+    this._ui.selected = el.dataset.machine;
+    this._setTab("machines");
+  }
+
+  async _do_machine(el) {
+    const { machine, op } = el.dataset;
+    const m = this._machines().find((x) => x.id === machine);
+    if ((op === "stop" || (op === "power_off" && WS_ACTIVE.includes(m?.state))) && !el.dataset.confirmed) {
+      this._confirm = { text: this._t(op === "stop" ? "stop_confirm" : "power_off_confirm", { name: m?.name || "" }), action: "machine", data: { machine, op } };
+      this._render();
+      return;
+    }
+    this._closeDialog();
+    try {
+      await this._ws({ type: "workshop/action", machine, action: op });
+    } catch (err) {
+      this._toast(err.message || String(err));
+    }
+  }
+
+  _do_confirm() {
+    const c = this._confirm;
+    if (!c) return;
+    const fake = { dataset: { ...c.data, confirmed: "1" } };
+    this[`_do_${c.action}`](fake);
+  }
+
+  _do_cancel() {
+    this._closeDialog();
+  }
+
+  _closeDialog() {
+    if (!this._confirm) return;
+    this._confirm = null;
+    this._render();
+  }
+
+  _dialog() {
+    if (!this._confirm) return "";
+    return `<div class="backdrop"><div class="dialog" role="dialog" aria-modal="true"><p>${wsEsc(this._confirm.text)}</p><div class="row end"><button class="btn" data-action="cancel">${this._t("cancel")}</button><button class="btn danger" data-action="confirm">${this._t("confirm")}</button></div></div></div>`;
+  }
+
+  // The fields of the form holding `el`, or null (and the name field focused) when the name is empty.
+  _formFields(el) {
+    const form = el.closest("form");
+    const data = Object.fromEntries(new FormData(form));
+    if (!data.name?.trim()) {
+      form.querySelector('[name="name"]').focus();
+      return null;
+    }
+    return { form, data };
+  }
+
+  _toast(text) {
+    const ev = new Event("hass-notification", { bubbles: true, composed: true });
+    ev.detail = { message: text };
+    this.dispatchEvent(ev);
+  }
+
+  // ── Building blocks shared by the tabs ──
+
+  _stateLabel(m) {
+    if (WS_ACTIVE.includes(m.state) && m.progress !== null && m.progress !== undefined) return `${this._t(`state_${m.state}`)} · ${wsNum(m.progress, this._locale)} %`;
+    return this._t(`state_${m.state}`);
+  }
+
+  // The label of an entity's role (a few roles reuse the label of what they show).
+  _roleLabel(role) {
+    const same = { pause: "pause", resume: "resume", stop: "stop", cover: "model", error: "state_error", end_time: "end", layer: "layers", total_layers: "layers", nozzle_target: "nozzle", bed_target: "bed" };
+    return this._t(same[role] || `role_${role}`);
+  }
+
+  _money(value) {
+    return wsMoney(value, this._locale, this._view?.currency);
+  }
+
+  _temp(value, target) {
+    if (value === null || value === undefined) return "—";
+    return target ? `${wsNum(value, this._locale)} / ${wsNum(target, this._locale)} °C` : `${wsNum(value, this._locale)} °C`;
+  }
+
+  _remaining(m) {
+    return m.remaining_min !== null && m.remaining_min !== undefined ? wsDuration(m.remaining_min, this._locale) : "—";
+  }
+}

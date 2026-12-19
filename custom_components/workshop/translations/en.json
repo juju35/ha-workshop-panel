@@ -1,0 +1,29 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Workshop",
+        "description": "Add the workshop panel: 3D printers, resin printers, lasers, CNC, dryers and extractors found from their integrations. Everything else is set in the panel."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Already set up"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "running": {
+        "name": "Machines running"
+      },
+      "alerts": {
+        "name": "Alerts"
+      },
+      "low_stock": {
+        "name": "Low stock spools"
+      },
+      "month_cost": {
+        "name": "Cost this month"
+      }
+    }
+  }
+}

@@ -1,0 +1,376 @@
+"""The workshop's manager: evaluates the machines, keeps the jobs, runs the automations, feeds the panel."""
+
+from __future__ import annotations
+
+import logging
+from datetime import datetime, timedelta
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.debounce import Debouncer
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
+
+from . import const as k
+from .history import (
+    Tracker,
+    job_cost,
+    last_days,
+    mark_done,
+    new_task,
+    period_stats,
+    start_of_day,
+    start_of_month,
+    suggest_tasks,
+    task_status,
+)
+from .machines import Machine, all_machines, machine_state, number, snapshot
+from .materials import kg_price, loaded_units, stock
+from .texts import notify_text
+
+_LOGGER = logging.getLogger(__name__)
+LOW_STOCK_REPEAT = timedelta(days=1)
+
+
+def options_of(entry: ConfigEntry) -> dict[str, Any]:
+    return {**k.DEFAULTS, **entry.options}
+
+
+class WorkshopManager:
+    """One per config entry (single instance)."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self.hass = hass
+        self.entry = entry
+        self.store: Store[dict[str, Any]] = Store(hass, k.STORAGE_VERSION, k.STORAGE_KEY)
+        self.data: dict[str, Any] = {}
+        self.tracker: Tracker | None = None
+        self.machines: list[Machine] = []
+        self.view: dict[str, Any] = {}
+        self._unsubs: list[CALLBACK_TYPE] = []
+        self._tracked: CALLBACK_TYPE | None = None
+        self._rediscover = True
+        self._ended: dict[str, datetime] = {}  # machine → end of its last job (automatic power off)
+        self._extractors_on: set[str] = set()
+        self._extract_until: datetime | None = None
+        self._debounce = Debouncer(hass, _LOGGER, cooldown=1, immediate=False, function=self.async_refresh)
+
+    @property
+    def options(self) -> dict[str, Any]:
+        return options_of(self.entry)
+
+    async def async_start(self) -> None:
+        self.data = await self.store.async_load() or {}
+        self.tracker = Tracker(self.data)
+        await self.async_refresh()
+        self._unsubs.append(async_track_time_interval(self.hass, self._tick, timedelta(seconds=k.UPDATE_INTERVAL)))
+        for event in (dr.EVENT_DEVICE_REGISTRY_UPDATED, er.EVENT_ENTITY_REGISTRY_UPDATED):
+            self._unsubs.append(self.hass.bus.async_listen(event, self._registry_changed))
+
+    async def async_stop(self) -> None:
+        for unsub in self._unsubs:
+            unsub()
+        if self._tracked:
+            self._tracked()
+        self._debounce.async_cancel()
+        await self.store.async_save(self.data)
+
+    @callback
+    def _registry_changed(self, _: Event) -> None:
+        self._rediscover = True
+        self._debounce.async_schedule_call()
+
+    async def _tick(self, _: datetime) -> None:
+        await self.async_refresh()
+
+    @callback
+    def _state_changed(self, _: Event) -> None:
+        self._debounce.async_schedule_call()
+
+    def options_changed(self) -> None:
+        self._rediscover = True
+
+    def _track(self) -> None:
+        ids = {eid for m in self.machines for role, eid in m.entities.items() if role not in ("camera", "cover")}
+        if self._tracked:
+            self._tracked()
+        self._tracked = async_track_state_change_event(self.hass, sorted(ids), self._state_changed) if ids else None
+
+    async def async_refresh(self) -> None:
+        assert self.tracker is not None
+        options = self.options
+        now = dt_util.utcnow()
+        if self._rediscover:
+            self.machines = all_machines(self.hass, options[k.CONF_MACHINES])
+            self._rediscover = False
+            self._track()
+        stock_rows = stock(self.hass, options[k.CONF_SOURCES])
+        price_kg = kg_price(stock_rows, float(options[k.CONF_FILAMENT_PRICE]))
+        views: list[dict[str, Any]] = []
+        changed = False
+        for machine in self.machines:
+            state = machine_state(self.hass, machine)
+            view = snapshot(self.hass, machine, state)
+            view["units"] = loaded_units(self.hass, machine) if "ams" in options[k.CONF_SOURCES] else []
+            energy = number(self.hass.states.get(machine.entities["energy"])) if "energy" in machine.entities else None
+            weight = number(self.hass.states.get(machine.entities["weight"])) if "weight" in machine.entities else None
+            open_before = machine.id in self.data["open"]
+            closed = self.tracker.update(view, energy, weight, now)
+            changed = changed or open_before != (machine.id in self.data["open"]) or closed is not None
+            if closed is not None:
+                closed["cost"] = job_cost(closed, options, machine.kind, price_kg)
+                self._ended[machine.id] = now
+                await self._notify_job(machine, closed)
+            job = self.data["open"].get(machine.id)
+            view["job_started"] = job["start"] if job else None
+            view["job_cost"] = (
+                job_cost(
+                    {**job, "duration_s": (now - dt_util.parse_datetime(job["start"])).total_seconds()},
+                    options,
+                    machine.kind,
+                    price_kg,
+                )
+                if job
+                else None
+            )
+            view["hours"] = round(self.data["hours"].get(machine.id, 0) / 3600, 1)
+            view["jobs_done"] = self.data["job_counts"].get(machine.id, 0)
+            if not view["hidden"] and suggest_tasks(self.data, view, now):
+                changed = True
+            views.append(view)
+        await self._automations(views, now)
+        await self._notify_stock(stock_rows, options, now)
+        self.view = self._build(views, stock_rows, options, now)
+        if changed:
+            self.store.async_delay_save(lambda: self.data, 5)
+        async_dispatcher_send(self.hass, k.SIGNAL_UPDATE)
+
+    def _build(
+        self, views: list[dict[str, Any]], stock_rows: list[dict[str, Any]], options: dict[str, Any], now: datetime
+    ) -> dict[str, Any]:
+        jobs = self.data["jobs"]
+        shown = [v for v in views if not v["hidden"]]
+        names = {v["id"]: v["name"] for v in views}
+        tasks = [
+            task_status(t, self.data, now) | {"machine_name": names.get(t["machine"], "")} for t in self.data["tasks"]
+        ]
+        low = float(options[k.CONF_LOW_STOCK_GRAMS])
+        alerts = [
+            {
+                "kind": "machine",
+                "machine": v["id"],
+                "name": v["name"],
+                "state": v["state"],
+                "text": v["error"] or v["status_text"],
+            }
+            for v in shown
+            if v["state"] in k.ALERT_STATES
+        ] + [
+            {
+                "kind": "task",
+                "machine": t["machine"],
+                "name": t["machine_name"],
+                "task": t["id"],
+                "key": t["key"],
+                "text": t["name"],
+            }
+            for t in tasks
+            if t["state"] == "overdue"
+        ]
+        today = start_of_day(now)
+        timeline = [j for j in jobs if (dt_util.parse_datetime(j.get("end") or "") or now) >= today]
+        timeline += [{**j, "end": None, "result": "running"} for j in self.data["open"].values()]
+        return {
+            "version": k.VERSION,
+            "now": now.isoformat(),
+            "currency": self.hass.config.currency,
+            "options": {key: options[key] for key in k.DEFAULTS if key != k.CONF_MACHINES},
+            "machine_settings": options[k.CONF_MACHINES],
+            "machines": views,
+            "stock": stock_rows,
+            "low_stock": [r for r in stock_rows if r["remaining_g"] is not None and r["remaining_g"] < low],
+            "jobs": list(reversed(jobs[-100:])),
+            "timeline": timeline,
+            "stats": {
+                "today": period_stats(jobs, today),
+                "week": period_stats(jobs, last_days(now, 7)),
+                "month": period_stats(jobs, start_of_month(now)),
+                "days30": period_stats(jobs, last_days(now, 30)),
+            },
+            "tasks": sorted(tasks, key=lambda t: -t["ratio"]),
+            "alerts": alerts,
+            "running": len([v for v in shown if v["state"] in k.ACTIVE_STATES]),
+        }
+
+    # ── Automations ──
+
+    async def _automations(self, views: list[dict[str, Any]], now: datetime) -> None:
+        options = self.options
+        by_id = {m.id: m for m in self.machines}
+        for view in views:
+            machine = by_id[view["id"]]
+            auto = machine.settings.get(k.CONF_AUTO_OFF, options[k.CONF_AUTO_OFF])
+            ended = self._ended.get(view["id"])
+            if not auto or ended is None or "switch" not in machine.entities or view["state"] in k.ACTIVE_STATES:
+                continue
+            cool = view["nozzle"] is None or view["nozzle"] < float(options[k.CONF_AUTO_OFF_TEMP])
+            if now - ended >= timedelta(minutes=float(options[k.CONF_AUTO_OFF_DELAY])) and cool:
+                del self._ended[view["id"]]
+                if view["switch_on"]:
+                    await self._call("switch", "turn_off", machine.entities["switch"])
+        if not options[k.CONF_EXTRACTOR_FOLLOW]:
+            return
+        extractors = [m for m in self.machines if m.kind == k.KIND_EXTRACTOR and "switch" in m.entities]
+        needs = any(
+            v["state"] == k.STATE_RUNNING
+            and (v["kind"] == k.KIND_LASER or by_id[v["id"]].settings.get("needs_extraction"))
+            for v in views
+        )
+        if needs:
+            self._extract_until = now + timedelta(minutes=float(options[k.CONF_EXTRACTOR_DELAY]))
+            for m in extractors:
+                if self.hass.states.is_state(m.entities["switch"], "off"):
+                    await self._call("switch", "turn_on", m.entities["switch"])
+                    self._extractors_on.add(m.id)
+        elif self._extract_until and now >= self._extract_until:
+            self._extract_until = None
+            for m in extractors:
+                if m.id in self._extractors_on:
+                    await self._call("switch", "turn_off", m.entities["switch"])
+            self._extractors_on.clear()
+
+    async def _call(self, domain: str, service: str, entity_id: str) -> None:
+        try:
+            await self.hass.services.async_call(domain, service, {"entity_id": entity_id}, blocking=False)
+        except Exception:  # noqa: BLE001 - an automation must never stop the evaluation
+            _LOGGER.exception("Could not call %s.%s on %s", domain, service, entity_id)
+
+    # ── Notifications ──
+
+    async def _notify(self, title: str, message: str, data: dict[str, Any] | None = None) -> None:
+        target = str(self.options[k.CONF_NOTIFY] or "").strip()
+        if not target:
+            return
+        domain, _, service = target.partition(".")
+        if not service:
+            domain, service = "notify", domain
+        try:
+            await self.hass.services.async_call(
+                domain,
+                service,
+                {"title": title, "message": message, **({"data": data} if data else {})},
+                blocking=False,
+            )
+        except Exception:  # noqa: BLE001
+            _LOGGER.exception("Could not send the notification with %s", target)
+
+    async def _notify_job(self, machine: Machine, job: dict[str, Any]) -> None:
+        options = self.options
+        failed = job["result"] == "failed"
+        if (failed and not options[k.CONF_NOTIFY_ERROR]) or (not failed and not options[k.CONF_NOTIFY_END]):
+            return
+        if job["result"] == "cancelled":
+            return
+        title, message = notify_text(
+            self.hass.config.language,
+            "failed" if failed else "finished",
+            machine=machine.name,
+            job=job.get("name") or "",
+        )
+        data = {"image": f"/api/camera_proxy/{machine.entities['camera']}"} if "camera" in machine.entities else None
+        await self._notify(title, message, data)
+
+    async def _notify_stock(self, rows: list[dict[str, Any]], options: dict[str, Any], now: datetime) -> None:
+        if not options[k.CONF_NOTIFY_LOW_STOCK]:
+            return
+        sent = self.data.setdefault("low_sent", {})
+        low = float(options[k.CONF_LOW_STOCK_GRAMS])
+        for row in rows:
+            key = f"{row['source']}:{row['entity_id']}:{row['name']}"
+            if row["remaining_g"] is None or row["remaining_g"] >= low:
+                sent.pop(key, None)
+                continue
+            last = dt_util.parse_datetime(sent.get(key) or "")
+            if last is not None and now - last < LOW_STOCK_REPEAT * 7:
+                continue
+            sent[key] = now.isoformat()
+            title, message = notify_text(
+                self.hass.config.language, "low_stock", name=row["name"], grams=round(row["remaining_g"])
+            )
+            await self._notify(title, message)
+            self.store.async_delay_save(lambda: self.data, 5)
+
+    # ── Actions from the panel ──
+
+    async def async_action(self, machine_id: str, action: str) -> None:
+        machine = next((m for m in self.machines if m.id == machine_id), None)
+        if machine is None:
+            raise KeyError(machine_id)
+        ents = machine.entities
+        if action in ("pause", "resume", "stop") and action in ents:
+            await self.hass.services.async_call("button", "press", {"entity_id": ents[action]}, blocking=True)
+        elif action == "light" and "light" in ents:
+            await self.hass.services.async_call("light", "toggle", {"entity_id": ents["light"]}, blocking=True)
+        elif action in ("power_on", "power_off") and "switch" in ents:
+            await self.hass.services.async_call(
+                "switch",
+                "turn_on" if action == "power_on" else "turn_off",
+                {"entity_id": ents["switch"]},
+                blocking=True,
+            )
+        else:
+            raise ValueError(action)
+        self._debounce.async_schedule_call()
+
+    async def async_task(self, op: str, payload: dict[str, Any]) -> None:
+        now = dt_util.utcnow()
+        tasks: list[dict[str, Any]] = self.data["tasks"]
+        if op == "add":
+            tasks.append(
+                new_task(
+                    payload["machine"],
+                    None,
+                    payload.get("name") or "",
+                    payload.get("every_hours"),
+                    payload.get("every_jobs"),
+                    payload.get("every_days"),
+                    self.data,
+                    now,
+                )
+            )
+        else:
+            task = next((t for t in tasks if t["id"] == payload["id"]), None)
+            if task is None:
+                raise KeyError(payload["id"])
+            if op == "done":
+                mark_done(task, self.data, now)
+            elif op == "delete":
+                tasks.remove(task)
+            elif op == "update":
+                for key in ("name", "every_hours", "every_jobs", "every_days"):
+                    if key in payload:
+                        task[key] = payload[key]
+        await self.store.async_save(self.data)
+        await self.async_refresh()
+
+    def diagnostics(self) -> dict[str, Any]:
+        return {
+            "machines": [
+                {
+                    "id": m.id,
+                    "kind": m.kind,
+                    "integration": m.integration,
+                    "model": m.model,
+                    "roles": sorted(m.entities),
+                }
+                for m in self.machines
+            ],
+            "jobs": len(self.data.get("jobs", [])),
+            "open": list(self.data.get("open", {})),
+            "tasks": len(self.data.get("tasks", [])),
+        }

@@ -1,0 +1,29 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Oficina",
+        "description": "Adiciona o painel Oficina: impressoras 3D, impressoras de resina, lasers, CNC, secadores e extratores encontrados pelas suas integrações. O resto define-se no painel."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Já configurado"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "running": {
+        "name": "Máquinas em funcionamento"
+      },
+      "alerts": {
+        "name": "Alertas"
+      },
+      "low_stock": {
+        "name": "Bobinas com stock baixo"
+      },
+      "month_cost": {
+        "name": "Custo deste mês"
+      }
+    }
+  }
+}

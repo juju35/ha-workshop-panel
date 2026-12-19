@@ -1,0 +1,29 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Werkplaats",
+        "description": "Voegt het Werkplaats-paneel toe: 3D-printers, resinprinters, lasers, CNC, drogers en afzuigers uit hun integraties. De rest stel je in het paneel in."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Al ingesteld"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "running": {
+        "name": "Actieve machines"
+      },
+      "alerts": {
+        "name": "Meldingen"
+      },
+      "low_stock": {
+        "name": "Spoelen met lage voorraad"
+      },
+      "month_cost": {
+        "name": "Kosten deze maand"
+      }
+    }
+  }
+}

@@ -1,0 +1,207 @@
+"""Jobs and their cost, machine hours, and the upkeep tasks that follow them."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timedelta
+from typing import Any
+
+from homeassistant.util import dt as dt_util
+
+from . import const as k
+
+
+def job_cost(job: dict[str, Any], options: dict[str, Any], kind: str, kg_price: float | None = None) -> float:
+    """Material + energy + wear of a job, in the currency of Home Assistant."""
+    hours = (job.get("duration_s") or 0) / 3600
+    material = 0.0
+    if job.get("material_g") is not None:
+        if kind == k.KIND_RESIN:  # millilitres
+            material = job["material_g"] / 1000 * float(options[k.CONF_RESIN_PRICE])
+        else:
+            material = job["material_g"] / 1000 * float(kg_price or options[k.CONF_FILAMENT_PRICE])
+    energy = (job.get("energy_kwh") or 0) * float(options[k.CONF_ELECTRICITY_PRICE])
+    wear = hours * float(options[k.CONF_WEAR_PRICE]) if kind in k.MACHINE_KINDS else 0.0
+    return round(material + energy + wear, 4)
+
+
+class Tracker:
+    """Opens a job when a machine starts, closes it when it ends; counts machine hours and energy."""
+
+    def __init__(self, data: dict[str, Any]) -> None:
+        self.data = data
+        data.setdefault("jobs", [])
+        data.setdefault("open", {})
+        data.setdefault("hours", {})
+        data.setdefault("job_counts", {})
+        data.setdefault("tasks", [])
+        data.setdefault("last", {})
+
+    def update(
+        self, machine: dict[str, Any], energy_kwh: float | None, weight: float | None, now: datetime
+    ) -> dict[str, Any] | None:
+        """Follow one machine; returns the job just closed, if any."""
+        mid, state = machine["id"], machine["state"]
+        last = self.data["last"].get(mid)
+        self.data["last"][mid] = {"state": state, "at": now.isoformat()}
+        active = state in k.ACTIVE_STATES
+        job = self.data["open"].get(mid)
+        if active and last and last["state"] in k.ACTIVE_STATES:
+            prev = dt_util.parse_datetime(last["at"])
+            if prev is not None and state == k.STATE_RUNNING:
+                self.data["hours"][mid] = self.data["hours"].get(mid, 0) + max(0.0, (now - prev).total_seconds())
+            if job is not None and machine.get("power_w") is not None and prev is not None and energy_kwh is None:
+                job["energy_kwh"] = (job.get("energy_kwh") or 0) + machine["power_w"] * (
+                    now - prev
+                ).total_seconds() / 3_600_000
+        if active and job is None:
+            job = {
+                "id": uuid.uuid4().hex[:12],
+                "machine": mid,
+                "name": machine.get("job") or "",
+                "start": now.isoformat(),
+                "energy_start": energy_kwh,
+                "energy_kwh": None if energy_kwh is not None else 0.0,
+            }
+            self.data["open"][mid] = job
+            return None
+        if job is not None and active:
+            if machine.get("job"):
+                job["name"] = machine["job"]
+            if weight is not None:
+                job["material_g"] = weight
+            return None
+        if job is not None and not active:
+            del self.data["open"][mid]
+            start = dt_util.parse_datetime(job["start"]) or now
+            job["end"] = now.isoformat()
+            job["duration_s"] = round((now - start).total_seconds())
+            job["result"] = (
+                "failed"
+                if state in (k.STATE_FAILED, k.STATE_ERROR)
+                else "finished"
+                if state == k.STATE_FINISHED or (machine.get("progress") or 0) >= 99
+                else "cancelled"
+            )
+            if job.get("energy_start") is not None and energy_kwh is not None:
+                job["energy_kwh"] = max(0.0, energy_kwh - job["energy_start"])
+            job.pop("energy_start", None)
+            if weight is not None and job.get("material_g") is None:
+                job["material_g"] = weight
+            if job["duration_s"] < 60:  # a blip of the status, not a job
+                return None
+            self.data["job_counts"][mid] = self.data["job_counts"].get(mid, 0) + 1
+            self.data["jobs"].append(job)
+            del self.data["jobs"][: -k.HISTORY_MAX]
+            return job
+        return None
+
+
+# ── Upkeep ──
+
+# Tasks suggested for a new machine, by kind: (key, every_hours, every_jobs, every_days). Their names are
+# translated by the panel; a task added by hand has its own name.
+SUGGESTED: dict[str, tuple[tuple[str, float | None, int | None, int | None], ...]] = {
+    k.KIND_PRINTER: (
+        ("lubricate_rails", 200, None, None),
+        ("clean_plate", None, 10, None),
+        ("check_nozzle", 300, None, None),
+    ),
+    k.KIND_RESIN: (("replace_fep", None, 30, None), ("clean_vat", None, 10, None)),
+    k.KIND_LASER: (("clean_lens", 20, None, None), ("check_belts", 100, None, None)),
+    k.KIND_CNC: (("check_brushes", 300, None, None), ("clean_rails", 50, None, None)),
+    k.KIND_EXTRACTOR: (("replace_filter", None, None, 90),),
+    k.KIND_DRYER: (("replace_desiccant", None, None, 60),),
+}
+
+
+def suggest_tasks(data: dict[str, Any], machine: dict[str, Any], now: datetime) -> bool:
+    """Add the suggested tasks of a machine seen for the first time; True when tasks were added."""
+    seeded = data.setdefault("seeded", [])
+    if machine["id"] in seeded:
+        return False
+    seeded.append(machine["id"])
+    for key, hours, jobs, days in SUGGESTED.get(machine["kind"], ()):
+        data["tasks"].append(new_task(machine["id"], key, None, hours, jobs, days, data, now))
+    return True
+
+
+def new_task(
+    machine_id: str,
+    key: str | None,
+    name: str | None,
+    hours: float | None,
+    jobs: int | None,
+    days: int | None,
+    data: dict[str, Any],
+    now: datetime,
+) -> dict[str, Any]:
+    return {
+        "id": uuid.uuid4().hex[:12],
+        "machine": machine_id,
+        "key": key,
+        "name": name,
+        "every_hours": hours,
+        "every_jobs": jobs,
+        "every_days": days,
+        "done_at": now.isoformat(),
+        "hours_at": data["hours"].get(machine_id, 0) / 3600,
+        "jobs_at": data["job_counts"].get(machine_id, 0),
+        "log": [],
+    }
+
+
+def task_status(task: dict[str, Any], data: dict[str, Any], now: datetime) -> dict[str, Any]:
+    """How far a task is towards its due point (1 = due), what is left, and its state."""
+    mid = task["machine"]
+    ratios: list[tuple[float, str, float]] = []
+    if task.get("every_hours"):
+        used = data["hours"].get(mid, 0) / 3600 - task["hours_at"]
+        ratios.append((used / task["every_hours"], "hours", task["every_hours"] - used))
+    if task.get("every_jobs"):
+        used = data["job_counts"].get(mid, 0) - task["jobs_at"]
+        ratios.append((used / task["every_jobs"], "jobs", task["every_jobs"] - used))
+    if task.get("every_days"):
+        done = dt_util.parse_datetime(task["done_at"]) or now
+        used = (now - done).total_seconds() / 86400
+        ratios.append((used / task["every_days"], "days", task["every_days"] - used))
+    ratio, unit, left = max(ratios) if ratios else (0.0, "days", 0.0)
+    state = "overdue" if ratio >= 1 else "soon" if ratio >= 0.8 else "ok"
+    return {**task, "ratio": round(ratio, 3), "unit": unit, "left": round(left, 1), "state": state}
+
+
+def mark_done(task: dict[str, Any], data: dict[str, Any], now: datetime) -> None:
+    task["log"] = [*task.get("log", []), task["done_at"]][-10:]
+    task["done_at"] = now.isoformat()
+    task["hours_at"] = data["hours"].get(task["machine"], 0) / 3600
+    task["jobs_at"] = data["job_counts"].get(task["machine"], 0)
+
+
+# ── Statistics ──
+
+
+def period_stats(jobs: list[dict[str, Any]], since: datetime) -> dict[str, Any]:
+    chosen = [j for j in jobs if (dt_util.parse_datetime(j.get("end") or "") or since) >= since]
+    done = [j for j in chosen if j.get("result") == "finished"]
+    return {
+        "jobs": len(chosen),
+        "finished": len(done),
+        "failed": len([j for j in chosen if j.get("result") == "failed"]),
+        "success_rate": round(100 * len(done) / len(chosen)) if chosen else None,
+        "hours": round(sum(j.get("duration_s") or 0 for j in chosen) / 3600, 2),
+        "material_g": round(sum(j.get("material_g") or 0 for j in chosen), 1),
+        "energy_kwh": round(sum(j.get("energy_kwh") or 0 for j in chosen), 3),
+        "cost": round(sum(j.get("cost") or 0 for j in chosen), 2),
+    }
+
+
+def start_of_day(now: datetime) -> datetime:
+    return dt_util.as_local(now).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def start_of_month(now: datetime) -> datetime:
+    return start_of_day(now).replace(day=1)
+
+
+def last_days(now: datetime, days: int) -> datetime:
+    return start_of_day(now) - timedelta(days=days - 1)

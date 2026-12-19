@@ -1,0 +1,29 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Dielňa",
+        "description": "Pridá panel Dielňa: 3D tlačiarne, živicové tlačiarne, lasery, CNC, sušičky a odsávače nájdené cez ich integrácie. Ostatné sa nastavuje v paneli."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Už nastavené"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "running": {
+        "name": "Bežiace stroje"
+      },
+      "alerts": {
+        "name": "Upozornenia"
+      },
+      "low_stock": {
+        "name": "Cievky s nízkou zásobou"
+      },
+      "month_cost": {
+        "name": "Náklady tento mesiac"
+      }
+    }
+  }
+}

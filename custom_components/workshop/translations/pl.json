@@ -1,0 +1,29 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Warsztat",
+        "description": "Dodaje panel Warsztat: drukarki 3D, drukarki żywiczne, lasery, CNC, suszarki i wyciągi znalezione przez ich integracje. Resztę ustawia się w panelu."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Już skonfigurowano"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "running": {
+        "name": "Pracujące maszyny"
+      },
+      "alerts": {
+        "name": "Alerty"
+      },
+      "low_stock": {
+        "name": "Szpule z niskim stanem"
+      },
+      "month_cost": {
+        "name": "Koszt w tym miesiącu"
+      }
+    }
+  }
+}

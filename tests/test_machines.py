@@ -1,0 +1,113 @@
+"""Finding the machines of the known integrations, their roles and their state."""
+
+from __future__ import annotations
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.workshop import const as k
+from custom_components.workshop.machines import all_machines, machine_state, normalise, snapshot
+
+
+def _printer(
+    hass: HomeAssistant, name: str = "P1S atelier", model: str = "P1S", domain: str = "bambu_lab"
+) -> dr.DeviceEntry:
+    entry = MockConfigEntry(domain=domain)
+    entry.add_to_hass(hass)
+    dev = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={(domain, name)}, name=name, model=model, manufacturer="Bambu Lab"
+    )
+    reg = er.async_get(hass)
+    for platform_domain, object_id in (
+        ("sensor", "print_status"),
+        ("sensor", "print_progress"),
+        ("sensor", "remaining_time"),
+        ("sensor", "nozzle_temperature"),
+        ("sensor", "nozzle_target_temperature"),
+        ("sensor", "bed_temperature"),
+        ("sensor", "current_layer"),
+        ("sensor", "total_layer_count"),
+        ("light", "chamber_light"),
+        ("button", "pause"),
+        ("button", "stop"),
+        ("camera", "camera"),
+    ):
+        reg.async_get_or_create(
+            platform_domain,
+            domain,
+            f"{name}_{object_id}",
+            suggested_object_id=f"{name.replace(' ', '_')}_{object_id}",
+            device_id=dev.id,
+        )
+    return dev
+
+
+async def test_found_printer_and_roles(hass: HomeAssistant) -> None:
+    _printer(hass)
+    machines = all_machines(hass, {})
+    assert len(machines) == 1
+    m = machines[0]
+    assert m.kind == k.KIND_PRINTER and m.integration == "bambu_lab"
+    for role in (
+        "status",
+        "progress",
+        "remaining",
+        "nozzle",
+        "nozzle_target",
+        "bed",
+        "layer",
+        "total_layers",
+        "light",
+        "pause",
+        "stop",
+        "camera",
+    ):
+        assert role in m.entities, role
+    assert m.entities["nozzle_target"] != m.entities["nozzle"]
+
+
+async def test_state_and_snapshot(hass: HomeAssistant) -> None:
+    _printer(hass)
+    m = all_machines(hass, {})[0]
+    hass.states.async_set(m.entities["status"], "printing")
+    hass.states.async_set(m.entities["progress"], "60")
+    hass.states.async_set(m.entities["remaining"], "1.25", {"unit_of_measurement": "h"})
+    assert machine_state(hass, m) == k.STATE_RUNNING
+    view = snapshot(hass, m, k.STATE_RUNNING)
+    assert view["progress"] == 60 and view["remaining_min"] == 75
+    hass.states.async_set(m.entities["status"], "finish")
+    assert machine_state(hass, m) == k.STATE_FINISHED
+
+
+async def test_resin_model_and_manual_machine(hass: HomeAssistant) -> None:
+    _printer(hass, "Saturn 4", "Saturn 4 Ultra", "elegoo_printer")
+    overrides = {
+        "manual_laser": {
+            "manual": True,
+            "name": "xTool P2",
+            "kind": "laser",
+            "entities": {"power": "sensor.laser_power", "switch": "switch.laser"},
+        }
+    }
+    machines = all_machines(hass, overrides)
+    assert [m.kind for m in machines] == [k.KIND_RESIN, k.KIND_LASER]
+    laser = machines[1]
+    hass.states.async_set("switch.laser", "on")
+    hass.states.async_set("sensor.laser_power", "900")
+    assert machine_state(hass, laser) == k.STATE_RUNNING
+    hass.states.async_set("sensor.laser_power", "4")
+    assert machine_state(hass, laser) == k.STATE_IDLE
+    hass.states.async_set("switch.laser", "off")
+    assert machine_state(hass, laser) == k.STATE_OFFLINE
+
+
+def test_normalise() -> None:
+    assert normalise("PRINTING") == k.STATE_RUNNING
+    assert normalise("Print finished") == k.STATE_FINISHED
+    assert normalise("paused") == k.STATE_PAUSED
+    assert normalise("heating") == k.STATE_PREPARING
+    assert normalise("Operational") == k.STATE_IDLE
+    assert normalise("failed") == k.STATE_FAILED
+    assert normalise("") is None
