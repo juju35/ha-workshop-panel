@@ -2,7 +2,7 @@
   "domain": "workshop",
   "name": "Workshop",
   "after_dependencies": ["frontend", "http", "notify", "websocket_api"],
-  "categories": ["3d_printing"],
+  "categories": ["diy_makers"],
   "codeowners": ["@juju35"],
   "config_flow": true,
   "documentation": "https://github.com/juju35/ha-workshop-panel",
