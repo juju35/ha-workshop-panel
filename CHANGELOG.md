@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.1 - 2026-12-19
+
+### Fixes
+- The job's status is read before the machine's (Elegoo print status, Anycubic job state, Dremel job phase, Moonraker print state), so pauses, ends and failures are seen and jobs are no longer counted as cancelled.
+- Dremel printers are seen at work (job phase, running sensor), with their extruder, platform and completion time; Anycubic hotbed and ETA, Elegoo box temperature.
+- Elegoo's time left in milliseconds; Dremel « building », Elegoo resin « lifting » / « dropping », « resuming », « checking », « downloading », « abort » and « available » understood; « printer_offline » and « not_printing » no longer read as printing.
+
 ## 1.1.0 - 2026-12-19
 
 ### Features

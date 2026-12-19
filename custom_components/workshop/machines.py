@@ -20,37 +20,112 @@ from . import const as k
 # object id, translation key or original name (words joined by "_"). A target is tried before its temperature.
 ROLE_WORDS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     # (role, domains, words)
-    ("nozzle_target", ("sensor", "number"), ("target_nozzle", "nozzle_target", "target_nozzle_temperature")),
-    ("bed_target", ("sensor", "number"), ("target_bed", "bed_target", "target_bed_temperature")),
+    (
+        "nozzle_target",
+        ("sensor", "number"),
+        ("target_nozzle", "nozzle_target", "target_nozzle_temperature", "target_extruder"),
+    ),
+    (
+        "bed_target",
+        ("sensor", "number"),
+        ("target_bed", "bed_target", "target_bed_temperature", "target_hotbed", "target_platform"),
+    ),
     ("total_layers", ("sensor",), ("total_layer_count", "total_layers", "total_layer", "layer_count")),
     ("layer", ("sensor",), ("current_layer", "layer")),
     ("progress", ("sensor",), ("print_progress", "job_percentage", "percent_complete", "progress")),
     ("remaining", ("sensor",), ("remaining_time", "time_remaining", "print_time_left", "time_left", "remaining")),
-    ("end_time", ("sensor",), ("end_time", "estimated_finish_time", "finish_time", "estimated_end", "job_end")),
+    (
+        "end_time",
+        ("sensor",),
+        ("end_time", "estimated_finish_time", "finish_time", "estimated_end", "job_end", "completion_time", "job_eta"),
+    ),
     ("job_name", ("sensor",), ("task_name", "gcode_filename", "current_file", "file_name", "print_name", "job_name")),
-    ("status", ("sensor",), ("print_status", "current_stage", "printer_state", "current_state", "status", "state")),
-    ("nozzle", ("sensor",), ("nozzle_temperature", "nozzle_temp", "extruder_temperature", "hotend", "tool0", "nozzle")),
-    ("bed", ("sensor",), ("bed_temperature", "heater_bed", "bed_temp", "bed")),
-    ("chamber", ("sensor",), ("chamber_temperature", "chamber_temp", "chamber", "enclosure")),
+    # The job's status before the machine's: Elegoo's print_status, Moonraker's current_print_state, Anycubic's
+    # job_state and Dremel's job_phase tell paused, finished and failed; a current_status or Klipper's printer_state
+    # only busy or not.
+    (
+        "status",
+        ("sensor",),
+        (
+            "print_status",
+            "print_state",
+            "job_state",
+            "job_phase",
+            "current_stage",
+            "printer_state",
+            "current_state",
+            "status",
+            "state",
+        ),
+    ),
+    (
+        "nozzle",
+        ("sensor",),
+        ("nozzle_temperature", "nozzle_temp", "extruder_temperature", "hotend", "tool0", "nozzle", "extruder"),
+    ),
+    ("bed", ("sensor",), ("bed_temperature", "heater_bed", "bed_temp", "bed", "hotbed_temp", "platform_temperature")),
+    ("chamber", ("sensor",), ("chamber_temperature", "chamber_temp", "chamber", "enclosure", "box_temp")),
     ("weight", ("sensor",), ("print_weight", "filament_used", "used_weight", "print_volume")),
     ("error", ("binary_sensor", "sensor"), ("print_error", "hms_errors", "hms", "error")),
     ("light", ("light",), ("chamber_light", "light")),
     ("camera", ("camera",), ("camera", "chamber", "")),
     ("cover", ("image",), ("cover_image", "cover", "thumbnail", "preview")),
+    ("running", ("binary_sensor",), ("running", "is_busy", "job_in_progress")),
     ("pause", ("button",), ("pause",)),
     ("resume", ("button",), ("resume",)),
     ("stop", ("button",), ("stop", "cancel")),
 )
 
+# The first state whose words a status holds. Offline comes first ("printer_offline" is not printing), preparing before
+# finished ("preheating_completed"); a negated status ("not_printing") is idle (see normalise).
 STATE_WORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (k.STATE_OFFLINE, ("offline", "unavailable", "disconnect")),
     (k.STATE_ERROR, ("error", "fault")),
     (k.STATE_FAILED, ("fail",)),
     (k.STATE_PAUSED, ("pause",)),
-    (k.STATE_PREPARING, ("prepar", "heat", "slic", "init", "level", "calibrat", "homing", "change_filament")),
+    (
+        k.STATE_PREPARING,
+        (
+            "prepar",
+            "heat",
+            "slic",
+            "init",
+            "level",
+            "calibrat",
+            "homing",
+            "change_filament",
+            "check",
+            "load",
+            "transfer",
+            "resonance",
+            "testing",
+            "feeding",
+        ),
+    ),
     (k.STATE_FINISHED, ("finish", "complete", "done", "success")),
-    (k.STATE_RUNNING, ("print", "running", "busy", "work", "engrav", "cut", "mill", "carv", "expos", "dry")),
-    (k.STATE_OFFLINE, ("offline", "unavailable", "disconnect")),
-    (k.STATE_IDLE, ("idle", "standby", "ready", "operational", "cancel", "stopped", "unknown", "off")),
+    (
+        k.STATE_RUNNING,
+        (
+            "print",
+            "running",
+            "busy",
+            "work",
+            "engrav",
+            "cut",
+            "mill",
+            "carv",
+            "expos",
+            "dry",
+            "build",
+            "drop",
+            "lift",
+            "resum",
+        ),
+    ),
+    (
+        k.STATE_IDLE,
+        ("idle", "standby", "ready", "operational", "cancel", "stop", "abort", "available", "unknown", "off"),
+    ),
 )
 
 
@@ -83,14 +158,21 @@ def match_roles(entries: Iterable[er.RegistryEntry]) -> dict[str, str]:
     pending = sorted(entries, key=lambda e: e.entity_id)
     taken: set[str] = set()
     for role, domains, words in ROLE_WORDS:
-        for entry in pending:
-            if entry.entity_id in taken or entry.domain not in domains:
-                continue
-            text = _words(entry)
-            if any(w == "" or re.search(rf"(^|[_ ]){re.escape(w)}($|[_ ])", text) for w in words):
-                roles[role] = entry.entity_id
-                taken.add(entry.entity_id)
-                break
+        # The words in their order of priority, then the entities: print_status wins over current_status.
+        found = next(
+            (
+                entry
+                for w in words
+                for entry in pending
+                if entry.entity_id not in taken
+                and entry.domain in domains
+                and (w == "" or re.search(rf"(^|[_ ]){re.escape(w)}($|[_ ])", _words(entry)))
+            ),
+            None,
+        )
+        if found is not None:
+            roles[role] = found.entity_id
+            taken.add(found.entity_id)
     for entry in pending:
         if entry.entity_id in taken:
             continue
@@ -221,6 +303,8 @@ def normalise(text: str | None) -> str | None:
     value = str(text).strip().lower().replace(" ", "_").replace("-", "_")
     if value in ("", "none"):
         return None
+    if re.search(r"(^|_)(not|no|non)_", value):
+        return k.STATE_IDLE
     for state, words in STATE_WORDS:
         if any(w in value for w in words):
             return state
@@ -275,7 +359,16 @@ def _minutes(state: State | None) -> float | None:
     if value is None or state is None:
         return None
     unit = str(state.attributes.get("unit_of_measurement") or "min").lower()
-    return value * 60 if unit in ("h", "hours") else value / 60 if unit in ("s", "seconds") else value
+    factor = {
+        "ms": 1 / 60000,
+        "milliseconds": 1 / 60000,
+        "s": 1 / 60,
+        "seconds": 1 / 60,
+        "h": 60,
+        "hours": 60,
+        "d": 1440,
+    }
+    return value * factor.get(unit, 1)
 
 
 def snapshot(hass: HomeAssistant, machine: Machine, state: str) -> dict[str, Any]:

@@ -153,3 +153,101 @@ async def test_cleared_role_removes_the_found_entity(hass: HomeAssistant) -> Non
     assert "light" in m.entities
     machines = all_machines(hass, {m.id: {"entities": {"light": None}}})
     assert "light" not in machines[0].entities
+
+
+def _device(hass: HomeAssistant, domain: str, name: str, model: str, entities: list[tuple[str, str]]) -> None:
+    entry = MockConfigEntry(domain=domain)
+    entry.add_to_hass(hass)
+    dev = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={(domain, name)}, name=name, model=model
+    )
+    reg = er.async_get(hass)
+    for platform_domain, object_id in entities:
+        reg.async_get_or_create(platform_domain, domain, object_id, suggested_object_id=object_id, device_id=dev.id)
+
+
+async def test_job_status_wins_over_machine_status(hass: HomeAssistant) -> None:
+    """Elegoo, Anycubic, Dremel and Moonraker: the job's status is the one read, whatever the alphabet says."""
+    _device(
+        hass,
+        "elegoo_printer",
+        "CC",
+        "Centauri Carbon",
+        [
+            ("sensor", "cc_current_status"),
+            ("sensor", "cc_print_status"),
+            ("sensor", "cc_remaining_print_time"),
+            ("sensor", "cc_box_temp"),
+        ],
+    )
+    _device(
+        hass,
+        "anycubic_cloud",
+        "Kobra",
+        "Kobra 3",
+        [
+            ("sensor", "kobra_current_status"),
+            ("sensor", "kobra_job_state"),
+            ("sensor", "kobra_curr_hotbed_temp"),
+            ("sensor", "kobra_target_hotbed_temp"),
+            ("sensor", "kobra_job_eta"),
+        ],
+    )
+    _device(
+        hass,
+        "dremel_3d_printer",
+        "D45",
+        "3D45",
+        [
+            ("sensor", "d45_job_phase"),
+            ("sensor", "d45_extruder"),
+            ("sensor", "d45_target_extruder_temperature"),
+            ("sensor", "d45_platform_temperature"),
+            ("sensor", "d45_completion_time"),
+            ("binary_sensor", "d45_running"),
+        ],
+    )
+    _device(
+        hass,
+        "moonraker",
+        "Voron",
+        "Klipper",
+        [("sensor", "voron_current_print_state"), ("sensor", "voron_printer_state")],
+    )
+    by = {m.integration: m for m in all_machines(hass, {})}
+    assert by["elegoo_printer"].entities["status"] == "sensor.cc_print_status"
+    assert by["elegoo_printer"].entities["chamber"] == "sensor.cc_box_temp"
+    assert by["anycubic_cloud"].entities["status"] == "sensor.kobra_job_state"
+    assert by["anycubic_cloud"].entities["bed"] == "sensor.kobra_curr_hotbed_temp"
+    assert by["anycubic_cloud"].entities["bed_target"] == "sensor.kobra_target_hotbed_temp"
+    assert by["anycubic_cloud"].entities["end_time"] == "sensor.kobra_job_eta"
+    d45 = by["dremel_3d_printer"].entities
+    assert d45["status"] == "sensor.d45_job_phase" and d45["nozzle"] == "sensor.d45_extruder"
+    assert (
+        d45["nozzle_target"] == "sensor.d45_target_extruder_temperature"
+        and d45["bed"] == "sensor.d45_platform_temperature"
+    )
+    assert d45["end_time"] == "sensor.d45_completion_time" and d45["running"] == "binary_sensor.d45_running"
+    assert by["moonraker"].entities["status"] == "sensor.voron_current_print_state"
+    # Elegoo's time left is in milliseconds.
+    hass.states.async_set("sensor.cc_remaining_print_time", "3120000", {"unit_of_measurement": "ms"})
+    assert snapshot(hass, by["elegoo_printer"], k.STATE_RUNNING)["remaining_min"] == 52
+
+
+def test_state_words_of_the_new_integrations() -> None:
+    for text, state in (
+        ("building", k.STATE_RUNNING),  # Dremel
+        ("lifting", k.STATE_RUNNING),  # Elegoo resin
+        ("dropping", k.STATE_RUNNING),
+        ("resuming", k.STATE_RUNNING),
+        ("file_checking", k.STATE_PREPARING),
+        ("downloading", k.STATE_PREPARING),  # Anycubic
+        ("preheating_completed", k.STATE_PREPARING),
+        ("resonance_testing_completed", k.STATE_PREPARING),
+        ("complete", k.STATE_FINISHED),
+        ("abort", k.STATE_IDLE),
+        ("available", k.STATE_IDLE),
+        ("printer_offline", k.STATE_OFFLINE),
+        ("not_printing", k.STATE_IDLE),
+    ):
+        assert normalise(text) == state, text
