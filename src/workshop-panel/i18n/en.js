@@ -198,7 +198,6 @@ export default {
   extractor_delay: "Stop after (min)",
   hide_header: "Illustrated top bar",
   hide_header_off: "Shown",
-  hide_header_non_admins: "Hidden for non-administrators",
   hide_header_everyone: "Hidden",
   badge: "Badge in the sidebar",
 };

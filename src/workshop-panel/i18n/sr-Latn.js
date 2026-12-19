@@ -198,7 +198,6 @@ export default {
   extractor_delay: "Zaustavi posle (min)",
   hide_header: "Ilustrovana gornja traka",
   hide_header_off: "Prikazana",
-  hide_header_non_admins: "Skrivena za neadministratore",
   hide_header_everyone: "Skrivena",
   badge: "Oznaka u bočnoj traci",
 };

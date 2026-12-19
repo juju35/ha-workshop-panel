@@ -198,7 +198,6 @@ export default {
   extractor_delay: "Stoppen na (min)",
   hide_header: "Geïllustreerde bovenbalk",
   hide_header_off: "Zichtbaar",
-  hide_header_non_admins: "Verborgen voor niet-beheerders",
   hide_header_everyone: "Verborgen",
   badge: "Badge in de zijbalk",
 };

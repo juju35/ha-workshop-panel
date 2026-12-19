@@ -198,7 +198,6 @@ export default {
   extractor_delay: "Zastavit po (min)",
   hide_header: "Ilustrovaný horní pruh",
   hide_header_off: "Zobrazen",
-  hide_header_non_admins: "Skrytý pro neadministrátory",
   hide_header_everyone: "Skrytý",
   badge: "Odznak na bočním panelu",
 };

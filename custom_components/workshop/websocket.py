@@ -29,7 +29,7 @@ SETTINGS = {
     vol.Optional(k.CONF_AUTO_OFF_DELAY): vol.All(vol.Coerce(float), vol.Range(min=0, max=240)),
     vol.Optional(k.CONF_EXTRACTOR_FOLLOW): bool,
     vol.Optional(k.CONF_EXTRACTOR_DELAY): vol.All(vol.Coerce(float), vol.Range(min=0, max=120)),
-    vol.Optional(k.CONF_HIDE_HEADER): vol.In(("off", "non_admins", "everyone")),
+    vol.Optional(k.CONF_HIDE_HEADER): vol.In(("off", "everyone")),
     vol.Optional(k.CONF_BADGE): bool,
     vol.Optional(k.CONF_SOURCES): [vol.In(k.SOURCES)],
 }
@@ -136,8 +136,8 @@ def ws_machine(hass: HomeAssistant, connection: websocket_api.ActiveConnection, 
     conf = {**machines.get(machine_id, {}), **msg["settings"]}
     if machine_id.startswith("manual_"):
         conf["manual"] = True
-    if "entities" in conf:
-        conf["entities"] = {r: e for r, e in conf["entities"].items() if e}
+    if "entities" in conf:  # an empty role is kept as None: it removes the entity found for that role
+        conf["entities"] = {r: (e.strip() if e else None) or None for r, e in conf["entities"].items()}
     machines[machine_id] = conf
     _save(hass, entry, {**entry.options, k.CONF_MACHINES: machines})
     connection.send_result(msg["id"], {"machine": machine_id})

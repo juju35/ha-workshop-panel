@@ -96,7 +96,7 @@ CONF_AUTO_OFF_TEMP: Final = "auto_off_temp"
 CONF_AUTO_OFF_DELAY: Final = "auto_off_delay"  # minutes
 CONF_EXTRACTOR_FOLLOW: Final = "extractor_follow"  # run the extractors while a laser or an enclosed print runs
 CONF_EXTRACTOR_DELAY: Final = "extractor_delay"  # minutes after the end
-CONF_HIDE_HEADER: Final = "hide_header"  # "off" | "non_admins" | "everyone"
+CONF_HIDE_HEADER: Final = "hide_header"  # "off" | "everyone" (the panel is for administrators only)
 CONF_BADGE: Final = "badge"
 CONF_SOURCES: Final = "sources"  # material sources turned on: ams, spoolman, filament_manager
 
@@ -155,4 +155,9 @@ ROLES: Final = (
     "running",
 )
 
+# Longest gap counted between two evaluations (machine hours, energy from power): Home Assistant stopped
+# during a job does not add the time it was off.
+MAX_GAP_S: Final = 120
+# A machine offline in the middle of a job (Wi-Fi drop, integration reload) keeps its job this long.
+OFFLINE_GRACE_S: Final = 1800
 HISTORY_MAX: Final = 500  # jobs kept in the store

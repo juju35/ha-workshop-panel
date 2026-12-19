@@ -198,7 +198,6 @@ export default {
   extractor_delay: "Leállítás ennyi után (min)",
   hide_header: "Illusztrált felső sáv",
   hide_header_off: "Látható",
-  hide_header_non_admins: "Rejtett a nem rendszergazdák elől",
   hide_header_everyone: "Rejtett",
   badge: "Jelvény az oldalsávban",
 };

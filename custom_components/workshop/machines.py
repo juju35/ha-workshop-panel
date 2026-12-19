@@ -185,7 +185,13 @@ def all_machines(hass: HomeAssistant, overrides: Mapping[str, Mapping[str, Any]]
             machine.kind = conf["kind"]
         machine.brand = str(conf.get("brand") or machine.brand)
         machine.model = str(conf.get("model") or machine.model)
-        machine.entities.update({r: e for r, e in (conf.get("entities") or {}).items() if r in k.ROLES and e})
+        for role, entity_id in (conf.get("entities") or {}).items():
+            if role not in k.ROLES:
+                continue
+            if entity_id:
+                machine.entities[role] = entity_id
+            else:  # cleared in the editor: the entity found for this role is not used
+                machine.entities.pop(role, None)
         result.append(machine)
     for machine_id, conf in overrides.items():
         if machine_id not in known and conf.get("manual"):
@@ -221,19 +227,28 @@ def normalise(text: str | None) -> str | None:
     return None
 
 
+def has_error(state: State | None) -> bool:
+    return state is not None and (state.state == "on" or (number(state) or 0) > 0)
+
+
 def machine_state(hass: HomeAssistant, machine: Machine) -> str:
     """The normalised state: the status entity first, else activity (binary sensor, power, progress)."""
     get = hass.states.get
     ents = machine.entities
     status = get(ents["status"]) if "status" in ents else None
     error = get(ents["error"]) if "error" in ents else None
-    if error is not None and (error.state == "on" or (number(error) or 0) > 0):
+    said = None if status is None or status.state == "unavailable" else normalise(status.state)
+    # A machine still at work stays at work: many errors are warnings (a Bambu Lab HMS about the AMS humidity)
+    # that must not end the job; they still show as an alert.
+    if said in k.ACTIVE_STATES:
+        return said
+    if has_error(error):
         return k.STATE_ERROR
     if status is not None:
         if status.state == "unavailable":
             return k.STATE_OFFLINE
-        if (state := normalise(status.state)) is not None:
-            return state
+        if said is not None:
+            return said
     switch = get(ents["switch"]) if "switch" in ents else None
     if switch is not None and switch.state == "off":
         return k.STATE_OFFLINE
@@ -276,8 +291,7 @@ def snapshot(hass: HomeAssistant, machine: Machine, state: str) -> dict[str, Any
         return None if st is None or st.state in ("unknown", "unavailable", "") else st.state
 
     progress = val("progress")
-    if progress is not None and progress <= 1 and machine.integration == "octoprint":
-        progress *= 100
+    warned = has_error(get(ents["error"]) if "error" in ents else None)
     light = get(ents["light"]) if "light" in ents else None
     switch = get(ents["switch"]) if "switch" in ents else None
     return {
@@ -312,6 +326,8 @@ def snapshot(hass: HomeAssistant, machine: Machine, state: str) -> dict[str, Any
         "switch_on": None if switch is None else switch.state == "on",
         "camera": ents.get("camera"),
         "cover": ents.get("cover"),
-        "error": text("error") if state == k.STATE_ERROR else None,
+        "has_error": warned,
+        # The text of an error sensor; a binary sensor has none ("on").
+        "error": (text("error") if text("error") not in ("on", "off") else None) if warned else None,
         "actions": [a for a in ("pause", "resume", "stop") if a in ents],
     }

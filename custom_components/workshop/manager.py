@@ -34,7 +34,7 @@ from .materials import kg_price, loaded_units, stock
 from .texts import notify_text
 
 _LOGGER = logging.getLogger(__name__)
-LOW_STOCK_REPEAT = timedelta(days=1)
+LOW_STOCK_REPEAT = timedelta(days=7)
 
 
 def options_of(entry: ConfigEntry) -> dict[str, Any]:
@@ -55,9 +55,6 @@ class WorkshopManager:
         self._unsubs: list[CALLBACK_TYPE] = []
         self._tracked: CALLBACK_TYPE | None = None
         self._rediscover = True
-        self._ended: dict[str, datetime] = {}  # machine → end of its last job (automatic power off)
-        self._extractors_on: set[str] = set()
-        self._extract_until: datetime | None = None
         self._debounce = Debouncer(hass, _LOGGER, cooldown=1, immediate=False, function=self.async_refresh)
 
     @property
@@ -67,6 +64,12 @@ class WorkshopManager:
     async def async_start(self) -> None:
         self.data = await self.store.async_load() or {}
         self.tracker = Tracker(self.data)
+        # What the automations still have to undo, kept across restarts: the end of the last job of each machine
+        # (automatic power off), the extractors the workshop turned on and until when they run.
+        self.auto: dict[str, Any] = self.data.setdefault("auto", {})
+        self.auto.setdefault("ended", {})
+        self.auto.setdefault("extractors_on", [])
+        self.auto.setdefault("extract_until", None)
         await self.async_refresh()
         self._unsubs.append(async_track_time_interval(self.hass, self._tick, timedelta(seconds=k.UPDATE_INTERVAL)))
         for event in (dr.EVENT_DEVICE_REGISTRY_UPDATED, er.EVENT_ENTITY_REGISTRY_UPDATED):
@@ -124,7 +127,7 @@ class WorkshopManager:
             changed = changed or open_before != (machine.id in self.data["open"]) or closed is not None
             if closed is not None:
                 closed["cost"] = job_cost(closed, options, machine.kind, price_kg)
-                self._ended[machine.id] = now
+                self.auto["ended"][machine.id] = now.isoformat()
                 await self._notify_job(machine, closed)
             job = self.data["open"].get(machine.id)
             view["job_started"] = job["start"] if job else None
@@ -169,7 +172,7 @@ class WorkshopManager:
                 "text": v["error"] or v["status_text"],
             }
             for v in shown
-            if v["state"] in k.ALERT_STATES
+            if v["state"] in k.ALERT_STATES or v["has_error"]
         ] + [
             {
                 "kind": "task",
@@ -211,38 +214,43 @@ class WorkshopManager:
 
     async def _automations(self, views: list[dict[str, Any]], now: datetime) -> None:
         options = self.options
+        auto = self.auto
+        before = repr(auto)
         by_id = {m.id: m for m in self.machines}
         for view in views:
             machine = by_id[view["id"]]
-            auto = machine.settings.get(k.CONF_AUTO_OFF, options[k.CONF_AUTO_OFF])
-            ended = self._ended.get(view["id"])
-            if not auto or ended is None or "switch" not in machine.entities or view["state"] in k.ACTIVE_STATES:
+            enabled = machine.settings.get(k.CONF_AUTO_OFF, options[k.CONF_AUTO_OFF])
+            ended = dt_util.parse_datetime(auto["ended"].get(view["id"]) or "")
+            if ended is None or view["state"] in k.ACTIVE_STATES or not enabled or "switch" not in machine.entities:
+                if ended is not None and (view["state"] in k.ACTIVE_STATES or not enabled):
+                    del auto["ended"][view["id"]]
                 continue
             cool = view["nozzle"] is None or view["nozzle"] < float(options[k.CONF_AUTO_OFF_TEMP])
             if now - ended >= timedelta(minutes=float(options[k.CONF_AUTO_OFF_DELAY])) and cool:
-                del self._ended[view["id"]]
+                del auto["ended"][view["id"]]
                 if view["switch_on"]:
                     await self._call("switch", "turn_off", machine.entities["switch"])
-        if not options[k.CONF_EXTRACTOR_FOLLOW]:
-            return
         extractors = [m for m in self.machines if m.kind == k.KIND_EXTRACTOR and "switch" in m.entities]
-        needs = any(
+        needs = options[k.CONF_EXTRACTOR_FOLLOW] and any(
             v["state"] == k.STATE_RUNNING
             and (v["kind"] == k.KIND_LASER or by_id[v["id"]].settings.get("needs_extraction"))
             for v in views
         )
+        until = dt_util.parse_datetime(auto["extract_until"] or "")
         if needs:
-            self._extract_until = now + timedelta(minutes=float(options[k.CONF_EXTRACTOR_DELAY]))
+            auto["extract_until"] = (now + timedelta(minutes=float(options[k.CONF_EXTRACTOR_DELAY]))).isoformat()
             for m in extractors:
-                if self.hass.states.is_state(m.entities["switch"], "off"):
+                if self.hass.states.is_state(m.entities["switch"], "off") and m.id not in auto["extractors_on"]:
                     await self._call("switch", "turn_on", m.entities["switch"])
-                    self._extractors_on.add(m.id)
-        elif self._extract_until and now >= self._extract_until:
-            self._extract_until = None
+                    auto["extractors_on"].append(m.id)
+        elif until is not None and now >= until:
+            auto["extract_until"] = None
             for m in extractors:
-                if m.id in self._extractors_on:
+                if m.id in auto["extractors_on"]:
                     await self._call("switch", "turn_off", m.entities["switch"])
-            self._extractors_on.clear()
+            auto["extractors_on"].clear()
+        if repr(auto) != before:
+            self.store.async_delay_save(lambda: self.data, 5)
 
     async def _call(self, domain: str, service: str, entity_id: str) -> None:
         try:
@@ -296,7 +304,7 @@ class WorkshopManager:
                 sent.pop(key, None)
                 continue
             last = dt_util.parse_datetime(sent.get(key) or "")
-            if last is not None and now - last < LOW_STOCK_REPEAT * 7:
+            if last is not None and now - last < LOW_STOCK_REPEAT:
                 continue
             sent[key] = now.isoformat()
             title, message = notify_text(

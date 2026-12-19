@@ -198,7 +198,6 @@ export default {
   extractor_delay: "Διακοπή μετά από (min)",
   hide_header: "Εικονογραφημένη επάνω μπάρα",
   hide_header_off: "Εμφανίζεται",
-  hide_header_non_admins: "Κρυφή για μη διαχειριστές",
   hide_header_everyone: "Κρυφή",
   badge: "Σήμα στην πλαϊνή μπάρα",
 };

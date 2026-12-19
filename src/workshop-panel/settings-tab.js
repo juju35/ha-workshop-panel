@@ -22,7 +22,7 @@ export class WorkshopSettings {
     const sources = ["ams", "spoolman", "filament_manager"]
       .map((s) => `<label class="trow"><span class="grow"><strong>${this._t(`source_${s}`)}</strong></span><input type="checkbox" class="switch" name="source_${s}" ${o.sources.includes(s) ? "checked" : ""}></label>`)
       .join("");
-    const hide = ["off", "non_admins", "everyone"].map((h) => `<option value="${h}" ${o.hide_header === h ? "selected" : ""}>${this._t(`hide_header_${h}`)}</option>`).join("");
+    const hide = ["off", "everyone"].map((h) => `<option value="${h}" ${o.hide_header === h ? "selected" : ""}>${this._t(`hide_header_${h}`)}</option>`).join("");
     const save = (form) => `<div class="row end"><button class="btn primary" type="button" data-action="save_settings" data-form="${form}">${this._t("save")}</button></div>`;
     return `${this._machineSettings()}
       <div class="cols">
@@ -144,6 +144,7 @@ export class WorkshopSettings {
     try {
       await this._ws({ type: "workshop/settings", settings: out });
       this._toast(this._t("saved"));
+      this._render(); // the saved form is drawn again with its new values, so it no longer counts as edited
     } catch (err) {
       this._toast(err.message || String(err));
     }

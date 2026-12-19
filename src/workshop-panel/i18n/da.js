@@ -198,7 +198,6 @@ export default {
   extractor_delay: "Stop efter (min)",
   hide_header: "Illustreret topbjælke",
   hide_header_off: "Vist",
-  hide_header_non_admins: "Skjult for ikke-administratorer",
   hide_header_everyone: "Skjult",
   badge: "Badge i sidebjælken",
 };

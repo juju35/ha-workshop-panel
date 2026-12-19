@@ -46,14 +46,21 @@ class Tracker:
         self.data["last"][mid] = {"state": state, "at": now.isoformat()}
         active = state in k.ACTIVE_STATES
         job = self.data["open"].get(mid)
+        if state == k.STATE_OFFLINE and job is not None:
+            # Lost in the middle of a job: it goes on when the machine comes back, unless it stays away too long.
+            since = dt_util.parse_datetime(job.setdefault("offline_since", now.isoformat())) or now
+            if (now - since).total_seconds() < k.OFFLINE_GRACE_S:
+                return None
+            return self._close(mid, job, state, machine, energy_kwh, weight, since)
+        if job is not None:
+            job.pop("offline_since", None)
         if active and last and last["state"] in k.ACTIVE_STATES:
             prev = dt_util.parse_datetime(last["at"])
-            if prev is not None and state == k.STATE_RUNNING:
-                self.data["hours"][mid] = self.data["hours"].get(mid, 0) + max(0.0, (now - prev).total_seconds())
-            if job is not None and machine.get("power_w") is not None and prev is not None and energy_kwh is None:
-                job["energy_kwh"] = (job.get("energy_kwh") or 0) + machine["power_w"] * (
-                    now - prev
-                ).total_seconds() / 3_600_000
+            gap = 0.0 if prev is None else min(max(0.0, (now - prev).total_seconds()), k.MAX_GAP_S)
+            if state == k.STATE_RUNNING:
+                self.data["hours"][mid] = self.data["hours"].get(mid, 0) + gap
+            if job is not None and machine.get("power_w") is not None and energy_kwh is None:
+                job["energy_kwh"] = (job.get("energy_kwh") or 0) + machine["power_w"] * gap / 3_600_000
         if active and job is None:
             job = {
                 "id": uuid.uuid4().hex[:12],
@@ -72,29 +79,43 @@ class Tracker:
                 job["material_g"] = weight
             return None
         if job is not None and not active:
-            del self.data["open"][mid]
-            start = dt_util.parse_datetime(job["start"]) or now
-            job["end"] = now.isoformat()
-            job["duration_s"] = round((now - start).total_seconds())
-            job["result"] = (
-                "failed"
-                if state in (k.STATE_FAILED, k.STATE_ERROR)
-                else "finished"
-                if state == k.STATE_FINISHED or (machine.get("progress") or 0) >= 99
-                else "cancelled"
-            )
-            if job.get("energy_start") is not None and energy_kwh is not None:
-                job["energy_kwh"] = max(0.0, energy_kwh - job["energy_start"])
-            job.pop("energy_start", None)
-            if weight is not None and job.get("material_g") is None:
-                job["material_g"] = weight
-            if job["duration_s"] < 60:  # a blip of the status, not a job
-                return None
-            self.data["job_counts"][mid] = self.data["job_counts"].get(mid, 0) + 1
-            self.data["jobs"].append(job)
-            del self.data["jobs"][: -k.HISTORY_MAX]
-            return job
+            return self._close(mid, job, state, machine, energy_kwh, weight, now)
         return None
+
+    def _close(
+        self,
+        mid: str,
+        job: dict[str, Any],
+        state: str,
+        machine: dict[str, Any],
+        energy_kwh: float | None,
+        weight: float | None,
+        end: datetime,
+    ) -> dict[str, Any] | None:
+        """End a job at `end`; returns it, or None for a blip too short to be a job."""
+        del self.data["open"][mid]
+        job.pop("offline_since", None)
+        start = dt_util.parse_datetime(job["start"]) or end
+        job["end"] = end.isoformat()
+        job["duration_s"] = round((end - start).total_seconds())
+        job["result"] = (
+            "failed"
+            if state in (k.STATE_FAILED, k.STATE_ERROR)
+            else "finished"
+            if state == k.STATE_FINISHED or (machine.get("progress") or 0) >= 99
+            else "cancelled"
+        )
+        if job.get("energy_start") is not None and energy_kwh is not None:
+            job["energy_kwh"] = max(0.0, energy_kwh - job["energy_start"])
+        job.pop("energy_start", None)
+        if weight is not None and job.get("material_g") is None:
+            job["material_g"] = weight
+        if job["duration_s"] < 60:  # a blip of the status, not a job
+            return None
+        self.data["job_counts"][mid] = self.data["job_counts"].get(mid, 0) + 1
+        self.data["jobs"].append(job)
+        del self.data["jobs"][: -k.HISTORY_MAX]
+        return job
 
 
 # ── Upkeep ──

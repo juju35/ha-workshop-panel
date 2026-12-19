@@ -198,7 +198,6 @@ export default {
   extractor_delay: "Stopp nach (min)",
   hide_header: "Illustrierte Kopfleiste",
   hide_header_off: "Angezeigt",
-  hide_header_non_admins: "Für Nicht-Administratoren ausgeblendet",
   hide_header_everyone: "Ausgeblendet",
   badge: "Abzeichen in der Seitenleiste",
 };

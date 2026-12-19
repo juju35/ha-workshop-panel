@@ -198,7 +198,6 @@ export default {
   extractor_delay: "Спиране след (min)",
   hide_header: "Илюстрирана горна лента",
   hide_header_off: "Показана",
-  hide_header_non_admins: "Скрита за неадминистратори",
   hide_header_everyone: "Скрита",
   badge: "Значка в страничната лента",
 };

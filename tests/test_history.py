@@ -25,29 +25,68 @@ def _view(state: str, **extra) -> dict:
     }
 
 
+def _every_30s(tracker: Tracker, view: dict, start, minutes: float, energy=None, weight=None) -> None:
+    """Evaluate a machine every 30 s, as the manager does."""
+    for step in range(int(minutes * 2) + 1):
+        tracker.update(view, energy, weight, start + timedelta(seconds=30 * step))
+
+
 def test_job_opened_and_closed_with_energy_and_weight() -> None:
     data: dict = {}
     tracker = Tracker(data)
     assert tracker.update(_view("running"), 10.0, None, NOW) is None
     assert "p1s" in data["open"]
-    tracker.update(_view("running"), 10.2, 30.0, NOW + timedelta(hours=1))
+    _every_30s(tracker, _view("running"), NOW, 60, 10.2, 30.0)
     job = tracker.update(_view("finished", progress=100), 10.36, 62.0, NOW + timedelta(hours=3))
     assert job is not None and job["result"] == "finished"
     assert job["duration_s"] == 3 * 3600
     assert round(job["energy_kwh"], 2) == 0.36
     assert job["material_g"] == 30.0  # the weight seen while running (the sensor resets at the end on some printers)
     assert data["job_counts"]["p1s"] == 1
-    assert round(data["hours"]["p1s"] / 3600) == 1  # only the running time between two evaluations is counted
+    assert round(data["hours"]["p1s"] / 3600) == 1  # the hour evaluated; the 2 h gap that follows is not counted
 
 
 def test_power_is_integrated_without_energy_sensor() -> None:
     data: dict = {}
     tracker = Tracker(data)
-    tracker.update(_view("running", power_w=120.0), None, None, NOW)
-    tracker.update(_view("running", power_w=120.0), None, None, NOW + timedelta(hours=1))
+    _every_30s(tracker, _view("running", power_w=120.0), NOW, 60)
     job = tracker.update(_view("idle"), None, None, NOW + timedelta(hours=1, minutes=1))
     assert job["result"] == "cancelled"
     assert round(job["energy_kwh"], 2) == 0.12
+
+
+def test_restart_gap_is_not_counted() -> None:
+    """Home Assistant stopped for 2 h in the middle of a job: neither hours nor energy grow by those 2 h."""
+    data: dict = {}
+    tracker = Tracker(data)
+    tracker.update(_view("running", power_w=1000.0), None, None, NOW)
+    tracker.update(_view("running", power_w=1000.0), None, None, NOW + timedelta(hours=2))
+    assert data["hours"]["p1s"] == k.MAX_GAP_S
+    assert data["open"]["p1s"]["energy_kwh"] == 1000.0 * k.MAX_GAP_S / 3_600_000
+
+
+def test_offline_for_a_while_keeps_the_job() -> None:
+    """A Wi-Fi drop in the middle of a print: one job, not a cancelled one and a new one."""
+    data: dict = {}
+    tracker = Tracker(data)
+    _every_30s(tracker, _view("running"), NOW, 10)
+    assert tracker.update(_view("offline"), None, None, NOW + timedelta(minutes=11)) is None
+    assert tracker.update(_view("offline"), None, None, NOW + timedelta(minutes=20)) is None
+    _every_30s(tracker, _view("running"), NOW + timedelta(minutes=21), 10)
+    job = tracker.update(_view("finished"), None, None, NOW + timedelta(minutes=40))
+    assert job is not None and job["result"] == "finished" and job["duration_s"] == 40 * 60
+    assert "offline_since" not in job and len(data["jobs"]) == 1
+
+
+def test_offline_too_long_ends_the_job_when_it_went_away() -> None:
+    data: dict = {}
+    tracker = Tracker(data)
+    _every_30s(tracker, _view("running"), NOW, 10)
+    tracker.update(_view("offline"), None, None, NOW + timedelta(minutes=11))
+    assert tracker.update(_view("offline"), None, None, NOW + timedelta(minutes=30)) is None
+    job = tracker.update(_view("offline"), None, None, NOW + timedelta(minutes=41))
+    assert job is not None and job["result"] == "cancelled" and job["duration_s"] == 11 * 60
+    assert data["open"] == {}
 
 
 def test_short_blip_is_not_a_job() -> None:

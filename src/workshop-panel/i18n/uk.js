@@ -198,7 +198,6 @@ export default {
   extractor_delay: "Зупинити через (min)",
   hide_header: "Ілюстрована верхня панель",
   hide_header_off: "Показано",
-  hide_header_non_admins: "Приховано для не-адміністраторів",
   hide_header_everyone: "Приховано",
   badge: "Значок на бічній панелі",
 };

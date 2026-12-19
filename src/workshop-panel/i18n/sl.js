@@ -198,7 +198,6 @@ export default {
   extractor_delay: "Ustavi po (min)",
   hide_header: "Ilustrirana zgornja vrstica",
   hide_header_off: "Prikazana",
-  hide_header_non_admins: "Skrita za neskrbnike",
   hide_header_everyone: "Skrita",
   badge: "Značka v stranski vrstici",
 };

@@ -52,7 +52,7 @@ The machines by kind on the left; on the right the chosen one in full, its comma
 Every spool, loaded in a machine or in stock (Spoolman, Filament Manager), filtered by source, material, colour or a search, with what is left and where it is.
 
 ### History & costs tab
-Totals of today, 7 days, 30 days or this month (jobs, success rate, machine time, material, energy, cost), the last 24 hours of the machines' temperatures, humidity and power from the recorder, and the jobs with their duration, material, cost and result.
+Totals of today, 7 days, 30 days or this month (jobs, success rate, machine time, material, energy, cost), the last 24 hours of the machines' temperatures, humidity and power from the recorder, and the jobs with their duration, material, cost and result. A job goes on through a warning (an HMS about the AMS humidity) or a short loss of connection, and the time Home Assistant was stopped is not counted.
 
 ### Upkeep tab
 Upkeep tasks per machine, due after hours of use, a number of jobs or days: how far each is, overdue / soon / up to date, marked done in one click. A new machine gets the usual tasks of its kind (lubricate the rails, clean the plate, replace the FEP film, clean the laser lens, check the spindle brushes, replace the carbon filter…); add your own.
@@ -112,7 +112,7 @@ Everything is set in the panel's **Settings** tab (stored in the integration's o
 | Nozzle under (°C) / After the end (min) | 50 / 10 | When the plug is turned off |
 | Extractors with the laser and enclosed prints | off | Runs the extractors while a laser (or a machine marked « run the extractors ») works |
 | Stop after (min) | 5 | Extraction after the end |
-| Illustrated top bar | shown | Shown, hidden for non-administrators, hidden |
+| Illustrated top bar | shown | Shown, hidden |
 | Badge in the sidebar | on | Count on the sidebar item |
 
 Per machine (Edit): name, kind, brand, model, drawing (automatic from brand and model, or chosen), « running above » power threshold, turn the plug off after cooling down, run the extractors while it works, and the entity of each role.

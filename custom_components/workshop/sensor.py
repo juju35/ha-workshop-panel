@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
@@ -10,9 +11,11 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from . import WorkshopConfigEntry
 from .const import DOMAIN, SIGNAL_UPDATE, VERSION
+from .history import start_of_month
 from .manager import WorkshopManager
 
 
@@ -69,13 +72,22 @@ class WorkshopSensor(SensorEntity):
         return self._value(self._manager.view)
 
     @property
+    def last_reset(self) -> datetime | None:
+        """The month cost starts again at zero on the first of each month."""
+        if self._attr_translation_key != "month_cost":
+            return None
+        return start_of_month(dt_util.utcnow())
+
+    @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
         key = self._attr_translation_key
         view = self._manager.view
         if key == "running":
             return {
                 "machines": [
-                    m["name"] for m in view.get("machines", []) if m["state"] in ("running", "preparing", "paused")
+                    m["name"]
+                    for m in view.get("machines", [])
+                    if not m["hidden"] and m["state"] in ("running", "preparing", "paused")
                 ],
                 "badge": bool(view.get("options", {}).get("badge", True)),
             }

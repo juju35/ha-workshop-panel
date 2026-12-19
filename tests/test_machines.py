@@ -8,7 +8,14 @@ from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.workshop import const as k
-from custom_components.workshop.machines import all_machines, machine_state, normalise, snapshot
+from custom_components.workshop.machines import (
+    Machine,
+    all_machines,
+    machine_state,
+    manual_machine,
+    normalise,
+    snapshot,
+)
 
 
 def _printer(
@@ -111,3 +118,38 @@ def test_normalise() -> None:
     assert normalise("Operational") == k.STATE_IDLE
     assert normalise("failed") == k.STATE_FAILED
     assert normalise("") is None
+
+
+def _bambu(hass: HomeAssistant) -> Machine:
+    _printer(hass)
+    m = all_machines(hass, {})[0]
+    m.entities["error"] = "binary_sensor.p1s_print_error"
+    return m
+
+
+async def test_warning_while_printing_keeps_the_job(hass: HomeAssistant) -> None:
+    """An HMS warning (AMS humidity…) in the middle of a print is an alert, not the end of the job."""
+    m = _bambu(hass)
+    hass.states.async_set(m.entities["status"], "running")
+    hass.states.async_set(m.entities["error"], "on")
+    assert machine_state(hass, m) == k.STATE_RUNNING
+    view = snapshot(hass, m, k.STATE_RUNNING)
+    assert view["has_error"] and view["error"] is None  # a binary sensor has no text
+    hass.states.async_set(m.entities["status"], "idle")
+    assert machine_state(hass, m) == k.STATE_ERROR
+
+
+async def test_octoprint_progress_is_a_percentage(hass: HomeAssistant) -> None:
+    m = manual_machine(
+        "manual_1", {"name": "Ender", "kind": k.KIND_PRINTER, "entities": {"progress": "sensor.ender_job_percentage"}}
+    )
+    m.integration = "octoprint"
+    hass.states.async_set("sensor.ender_job_percentage", "1")
+    assert snapshot(hass, m, k.STATE_RUNNING)["progress"] == 1
+
+
+async def test_cleared_role_removes_the_found_entity(hass: HomeAssistant) -> None:
+    m = _bambu(hass)
+    assert "light" in m.entities
+    machines = all_machines(hass, {m.id: {"entities": {"light": None}}})
+    assert "light" not in machines[0].entities

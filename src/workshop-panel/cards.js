@@ -64,7 +64,7 @@ export class WorkshopCards {
         ? `<div class="progress"><span class="lbl">${this._t("progress")}</span><div class="bar big"><div style="width:${p}%"></div></div><strong>${wsNum(p, this._locale)} %</strong></div>`
         : "";
     const sub = [m.brand, m.model].filter(Boolean).join(" ");
-    const error = m.error ? `<div class="err">${wsIcon("M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", 16)}${wsEsc(m.error)}</div>` : "";
+    const error = m.error || m.has_error ? `<div class="err">${wsIcon("M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", 16)}${wsEsc(m.error || this._t("state_error"))}</div>` : "";
     return `<article class="full">${this._media(m)}<div class="full-body"><div class="row wrap"><strong class="mname">${wsEsc(m.name)}</strong><span class="lbl">${wsEsc(sub)}</span>${this._pill(m)}<span class="grow"></span>${this._actions(m)}</div>${
       m.job ? `<div class="job">${wsEsc(m.job)}</div>` : ""
     }${error}${bar}<div class="tiles">${this._tiles(m)}</div></div></article>`;

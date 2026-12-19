@@ -2,7 +2,7 @@
 // Lifecycle, the subscription to the integration, the top bar and the tabs; each tab draws its own content
 // (overview-tab.js, machines-tab.js…), copied onto this class by register.js.
 import { WS_ACTIVE, WS_TABS, WS_TONE } from "./constants.js";
-import { wsDuration, wsEsc, wsIcon, wsMoney, wsNum } from "./format.js";
+import { wsDuration, wsEdited, wsEsc, wsIcon, wsMoney, wsNum } from "./format.js";
 import { wsHeaderScene } from "./header.js";
 import { wsLocale, wsStrings, wsText } from "./language.js";
 import { WS_STYLES } from "./styles.js";
@@ -117,7 +117,9 @@ export class WorkshopPanel extends HTMLElement {
 
   _typing() {
     const el = this.shadowRoot.activeElement;
-    return !!el && ["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName);
+    if (el && ["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName)) return true;
+    // A form changed and not saved yet keeps its values too, even once the focus has left it.
+    return [...this.shadowRoot.querySelectorAll("form input, form select, form textarea")].some(wsEdited);
   }
 
   _body() {
@@ -141,7 +143,7 @@ export class WorkshopPanel extends HTMLElement {
 
   _headerHidden() {
     const mode = this._view?.options?.hide_header || "off";
-    return mode === "everyone" || (mode === "non_admins" && !this._hass?.user?.is_admin);
+    return mode === "everyone";
   }
 
   _top() {

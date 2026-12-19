@@ -198,7 +198,6 @@ export default {
   extractor_delay: "Parar tras (min)",
   hide_header: "Barra superior ilustrada",
   hide_header_off: "Visible",
-  hide_header_non_admins: "Oculta para no administradores",
   hide_header_everyone: "Oculta",
   badge: "Insignia en la barra lateral",
 };

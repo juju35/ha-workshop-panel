@@ -198,7 +198,6 @@ export default {
   extractor_delay: "Oprire după (min)",
   hide_header: "Bară superioară ilustrată",
   hide_header_off: "Afișată",
-  hide_header_non_admins: "Ascunsă pentru non-administratori",
   hide_header_everyone: "Ascunsă",
   badge: "Insignă în bara laterală",
 };

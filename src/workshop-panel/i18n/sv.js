@@ -198,7 +198,6 @@ export default {
   extractor_delay: "Stoppa efter (min)",
   hide_header: "Illustrerad toppfält",
   hide_header_off: "Visas",
-  hide_header_non_admins: "Dold för icke-administratörer",
   hide_header_everyone: "Dold",
   badge: "Märke i sidofältet",
 };

@@ -198,7 +198,6 @@ export default {
   extractor_delay: "Apturēt pēc (min)",
   hide_header: "Ilustrētā augšējā josla",
   hide_header_off: "Rādīta",
-  hide_header_non_admins: "Paslēpta ne-administratoriem",
   hide_header_everyone: "Paslēpta",
   badge: "Nozīmīte sānjoslā",
 };

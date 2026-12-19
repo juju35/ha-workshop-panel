@@ -198,7 +198,6 @@ export default {
   extractor_delay: "Arrêt après (min)",
   hide_header: "Bandeau illustré",
   hide_header_off: "Affiché",
-  hide_header_non_admins: "Masqué pour les non-administrateurs",
   hide_header_everyone: "Masqué",
   badge: "Pastille dans la barre latérale",
 };

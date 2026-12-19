@@ -65,3 +65,30 @@ test("charter: no filled button", () => {
   assert.match(css, /\.btn \{[^}]*background: transparent/);
   assert.match(css, /\.fpill \{[^}]*background: transparent/);
 });
+
+test("a form changed and not saved is not redrawn by an update", () => {
+  const p = new Panel();
+  p.hass = mockHass("en");
+  p._view = mockView();
+  p._tab = "settings";
+  p._render();
+  const field = { tagName: "INPUT", type: "number", value: "0.31", defaultValue: "0.25" };
+  p.shadowRoot.querySelectorAll = () => [field];
+  p.shadowRoot.innerHTML = "kept";
+  p._render(true);
+  assert.equal(p.shadowRoot.innerHTML, "kept");
+  field.value = "0.25"; // nothing left to lose: the update is drawn
+  p._render(true);
+  assert.notEqual(p.shadowRoot.innerHTML, "kept");
+});
+
+test("a warning on a running machine shows without stopping it", () => {
+  const p = new Panel();
+  p.hass = mockHass("en");
+  const view = mockView();
+  Object.assign(view.machines[0], { state: "running", has_error: true, error: null });
+  p._view = view;
+  p._tab = "machines";
+  p._render();
+  assert.ok(p.shadowRoot.innerHTML.includes('class="err"'));
+});
