@@ -123,15 +123,16 @@ def discover(hass: HomeAssistant) -> list[Machine]:
     """The machines of the integrations the workshop knows, one per device (sub-devices joined to their printer)."""
     dev_reg = dr.async_get(hass)
     ent_reg = er.async_get(hass)
-    entries = {e.entry_id: e.domain for e in hass.config_entries.async_entries()}
+    found: dict[str, tuple[dr.DeviceEntry, str]] = {}
+    for entry in hass.config_entries.async_entries():
+        if entry.domain not in k.KNOWN_INTEGRATIONS:
+            continue
+        for device in dr.async_entries_for_config_entry(dev_reg, entry.entry_id):
+            found.setdefault(device.id, (device, entry.domain))
     machines: dict[str, Machine] = {}
     subs: list[dr.DeviceEntry] = []
-    for device in dev_reg.devices.values():
+    for device, domain in found.values():
         if device.disabled_by:
-            continue
-        domains = [entries.get(eid) for eid in device.config_entries]
-        domain = next((d for d in domains if d in k.KNOWN_INTEGRATIONS), None)
-        if domain is None:
             continue
         if device.via_device_id:
             subs.append(device)

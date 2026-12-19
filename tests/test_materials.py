@@ -23,8 +23,9 @@ async def test_ams_units(hass: HomeAssistant) -> None:
         identifiers={("bambu_lab", "a")},
         name="AMS 1",
         model="AMS",
-        via_device=("bambu_lab", "p"),
     )
+    # Joined to the printer afterwards: the via_device argument of async_get_or_create is deprecated.
+    ams = devs.async_update_device(ams.id, via_device_id=printer.id)
     reg = er.async_get(hass)
     reg.async_get_or_create("sensor", "bambu_lab", "s", suggested_object_id="p1s_print_status", device_id=printer.id)
     reg.async_get_or_create("sensor", "bambu_lab", "t1", suggested_object_id="ams_1_tray_1", device_id=ams.id)
