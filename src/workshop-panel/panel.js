@@ -40,6 +40,7 @@ function wsReconcile(parent, draft) {
     if (!current.isEqualNode(next)) {
       if (current.nodeType === 1) {
         for (const attr of [...current.attributes]) {
+          if (current.tagName === "DETAILS" && attr.name === "open") continue;
           if (!next.hasAttribute(attr.name)) current.removeAttribute(attr.name);
         }
         for (const attr of next.attributes) {
@@ -252,12 +253,14 @@ export class WorkshopPanel extends HTMLElement {
           return `<span class="chip"><span class="dot ${tone}"></span><strong>${wsEsc(m.name)}</strong><span>${wsEsc(info)}</span></span>`;
         })
         .join("") + (chips.length > shown.length && shown.length ? `<span class="chip">${this._t("more", { n: chips.length - shown.length })}</span>` : "");
-    const pill = alerts.length
+    const drying = machines.flatMap((m) => m.units.filter((u) => u.drying?.active)).length;
+    const badge = drying ? this._dryBadge(drying) : "";
+    const pill = (alerts.length
       ? `<span class="pill bad">${this._t("n_alerts", { n: alerts.length })}</span>`
       : running.length
         ? `<span class="pill warn">${this._t("n_running", { n: running.length })}</span>`
-        : `<span class="pill idle">${this._t("all_idle")}</span>`;
-    const dotTone = alerts.length ? "bad" : running.length ? "warn" : "ok";
+        : drying ? "" : `<span class="pill idle">${this._t("all_idle")}</span>`) + badge;
+    const dotTone = alerts.length ? "bad" : running.length || drying ? "warn" : "ok";
     const tabs = WS_TABS.map(
       (t) =>
         `<a href="?tab=${t.id}" data-tab="${t.id}" class="${t.id === this._tab ? "active" : ""}" aria-label="${wsEsc(this._t(`tab_${t.id}`))}"${t.id === this._tab ? ' aria-current="page"' : ""}>${wsIcon(t.icon, 18)}<span>${this._t(`tab_${t.id}`)}</span></a>`,

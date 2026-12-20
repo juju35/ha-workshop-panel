@@ -96,6 +96,8 @@ def loaded_units(hass: HomeAssistant, machine: Machine) -> list[dict[str, Any]]:
                     drying["minutes"] = minutes(state)
                 elif entry.translation_key == "drying_temperature":
                     drying["target"] = number(state)
+                elif entry.translation_key == "drying_duration":
+                    drying["duration"] = minutes(state)
             # Only actual trays carry filament. The active-tray mirror, hotends and
             # extruder sensors also have material attributes. A drying target is
             # not a measurement of the AMS enclosure.
@@ -132,6 +134,8 @@ def loaded_units(hass: HomeAssistant, machine: Machine) -> list[dict[str, Any]]:
             unit = {"name": name, "temperature": temperature, "humidity": humidity, "slots": slots}
             unit["sensors"] = sensors
             if "active" in drying:
+                if device and device_id != machine.device_id and device.model in ("AMS 2 Pro", "AMS HT", "AMS 3H"):
+                    drying.update(device=device_id, model=device.model)
                 unit["drying"] = drying
             units.append(unit)
     if machine.integration == "bambu_lab":

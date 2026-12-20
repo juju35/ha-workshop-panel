@@ -228,6 +228,36 @@ test("linked AMS spools count once and remain visible in both source filters", (
   assert.equal(p._allSpools().length, 58);
 });
 
+test("drying keeps telemetry visible and rechecks the printer lock at confirmation", async () => {
+  const p = new Panel();
+  const calls = [];
+  const states = { dev: { state: "off" }, enc: { state: "on" }, hybrid: { state: "off" } };
+  p.hass = {
+    ...mockHass("fr"),
+    states,
+    services: { bambu_lab: { start_filament_drying: {}, stop_filament_drying: {} } },
+    callService: async (...args) => calls.push(args),
+  };
+  p._view = mockView();
+  const m = p._view.machines[0];
+  m.switch_on = true;
+  m.equipment = { developer_lan_mode: "dev", mqtt_encryption: "enc", hybrid_mode_blocks_control: "hybrid" };
+  const u = m.units[0];
+  u.drying = { device: "ams", model: "AMS HT", active: true, duration: 720, minutes: 660 };
+  assert.match(p._dryer(m, u), /progress max="720" value="60"/);
+  assert.match(p._dryer(m, u), /disabled.*Mode développeur requis/);
+  states.dev.state = "on";
+  p._do_dry_stop({ dataset: { ref: "ams" } });
+  assert.ok(p._confirm);
+  states.dev.state = "off";
+  p._do_confirm();
+  assert.equal(calls.length, 0);
+  states.enc.state = "off";
+  assert.match(p._dryer(m, u), /data-action="dry_stop"/);
+  states.hybrid.state = "on";
+  assert.match(p._dryer(m, u), /disabled/);
+});
+
 test("every language has every key, with the same placeholders", () => {
   const en = STRINGS.en;
   const holes = (s) => (String(s).match(/\{\w+\}/g) || []).sort().join();

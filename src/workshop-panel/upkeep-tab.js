@@ -50,7 +50,7 @@ export class WorkshopUpkeep {
     const labels = { filter: this._t("task_replace_filter"), cutter: this._t("task_replace_cutter"), ams: `${this._t("task_replace_desiccant")} · AMS` };
     const shortcuts = Object.entries(labels).map(([ref, label]) => button(ref, `+ ${label}`)).join("");
     const total = this._hass.states[m.equipment?.total_usage_hours];
-    const usage = total && Number.isFinite(Number(total.state)) ? ` · ${wsNum(total.state, this._locale, 2)} ${wsEsc(total.attributes.unit_of_measurement || "h")}` : "";
+    const usage = total && Number.isFinite(Number(total.state)) ? ` · Bambu Lab · ${wsNum(total.state, this._locale, 2)} ${wsEsc(total.attributes.unit_of_measurement || "h")}` : "";
     return `<section class="card rack-care" data-key="rack-${wsEsc(m.id)}"><h2>${wsEsc(m.name)} · Hotend Rack${usage}</h2><div class="heads">${heads}</div>
       <div class="row wrap">${shortcuts}</div>${Object.hasOwn(labels, open) ? this._reminderForm(m, open, labels[open]) : ""}</section>`;
   }
