@@ -216,6 +216,25 @@ td { padding: 10px 8px; border-top: 1px solid var(--ws-line); } td.strong { font
 .editor { background: var(--ws-tile); border-radius: 10px; padding: 14px; margin: 4px 0 10px; display: flex; flex-direction: column; gap: 8px; }
 .backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: flex-start; justify-content: center; padding-top: 120px; z-index: 10; }
 .dialog { background: var(--ws-card); border-radius: 10px; padding: 18px 20px; width: min(420px, 92vw); box-shadow: 0 20px 50px rgba(0,0,0,.35); }
+.entity-list summary, .dryer summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+.dryer { font-size: 13px; padding: 0 10px; }
+.dryer input[type=number] { width: 70px; }
+.dryer input[type=checkbox] { width: auto; }
+:host { --ws-heat: #ff912e; }
+:host(.night) { --ws-heat: #ffab52; }
+.unit.heating { outline: 2px solid var(--ws-heat); outline-offset: -2px; }
+.heating .uhead { flex-wrap: wrap; }
+.heating .env { white-space: nowrap; }
+.dry-lock span, .dry-status, .top .pill.drying-badge { display: inline-flex; align-items: center; gap: 5px; }
+.dry-lock svg, .dry-status svg { flex: none; }
+.dry-status, .top .pill.drying-badge { background: var(--ws-heat); color: #381900; font-weight: 700; font-size: 12px; padding: 4px 9px; border-radius: 999px; }
+.unit > :is(progress, .dry-lock, .dryer, [data-action="dry_stop"]) { grid-column: 1 / -1; }
+.dry-lock { display: flex; align-items: center; gap: 8px; padding: 5px 10px; font-size: 12px; color: var(--secondary-text-color); }
+.dry-lock .btn:disabled { color: inherit; cursor: not-allowed; background: var(--ws-tile); border-color: var(--ws-line); padding: 4px 9px; }
+.unit.heating progress { display: block; width: 100%; height: 3px; border: 0; appearance: none; background: var(--ws-line); }
+.unit.heating progress::-webkit-progress-bar { background: var(--ws-line); }
+.unit.heating progress::-webkit-progress-value { background: var(--ws-heat); }
+.unit.heating progress::-moz-progress-bar { background: var(--ws-heat); }
 /* Animations of the drawings, only on a running machine */
 .ws-draw .mtip { opacity: 0; } .ws-draw .mhead { transform-box: view-box; }
 .ws-draw.is-running .mhead { animation: ws-travel 3s ease-in-out infinite; }

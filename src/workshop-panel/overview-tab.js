@@ -114,15 +114,93 @@ export class WorkshopOverview {
     const values = [];
     if (u.temperature != null) values.push(`${wsNum(u.temperature, this._locale, 1)} °C`);
     if (u.humidity != null) values.push(`${wsNum(u.humidity, this._locale)} %`);
-    const d = u.drying;
-    if (d?.active) {
-      const target = d.target > 0 ? ` ${wsNum(d.target, this._locale)} °C` : "";
-      values.push(`${this._t("drying")}${target}`);
-      if (d.minutes > 0) values.push(wsDuration(d.minutes, this._locale));
-    } else if (d?.active === false) {
-      values.push(`${this._t("drying")} : ${this._t("state_idle")}`);
-    }
     return values.join(" · ");
+  }
+
+  _dryBadge(d) {
+    const heat = wsIcon("M5 18C10 12 0 11 5 5M12 18C17 12 7 11 12 3M19 18C24 12 14 11 19 5M3 21H21", 16);
+    if (typeof d === "number") return `<span class="pill drying-badge">${heat}${this._t("drying")} · ${d}</span>`;
+    if (!d?.active) return "";
+    const target = d.target > 0 ? ` ${wsNum(d.target, this._locale)} °C` : "";
+    const left = d.minutes > 0 ? ` · ${wsDuration(d.minutes, this._locale)}` : "";
+    return `<span class="dry-status">${heat}${this._t("drying")}${target}${left}</span>`;
+  }
+
+  _dryLock(m) {
+    const equipment = m.equipment || {};
+    const state = (key) => this._hass.states[equipment[key]]?.state;
+    const encrypted = state("mqtt_encryption");
+    const developer = state("developer_lan_mode");
+    if (encrypted === "on" && developer === "off") return this._t("developer_required");
+    if (equipment.hybrid_mode_blocks_control && state("hybrid_mode_blocks_control") !== "off") return this._t("dry_locked");
+    if ((equipment.mqtt_encryption || equipment.developer_lan_mode) && encrypted !== "off" && developer !== "on") return this._t("dry_locked");
+    return "";
+  }
+
+  _dryer(m, u) {
+    const d = u.drying;
+    if (!d) return "";
+    const progress = d.active && d.duration > 0 && d.minutes != null
+      ? `<progress max="${d.duration}" value="${Math.max(0, d.duration - d.minutes)}"></progress>` : "";
+    const service = d.active ? "stop_filament_drying" : "start_filament_drying";
+    if (!d.device || !this._hass.services?.bambu_lab?.[service] || m.state === "offline" || m.switch_on === false) return progress;
+    const lock = this._dryLock(m);
+    if (lock) {
+      const label = d.active ? this._t("stop") : this._t("dry_start");
+      const padlock = wsIcon("M7 10V7a5 5 0 0 1 10 0v3M6 10h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2ZM12 15v2", 15);
+      return `${progress}<div class="dry-lock"><button type="button" class="btn small" disabled>${label}</button><span>${padlock}${wsEsc(lock)}</span></div>`;
+    }
+    const id = wsEsc(d.device);
+    if (d.active) return `${progress}<button class="btn small" data-action="dry_stop" data-ref="${id}">${this._t("stop")} · ${this._t("drying")}</button>`;
+    const rotate = d.model === "AMS 2 Pro" ? `<label><input type="checkbox" name="rotate_tray"> ${this._t("rotate_tray")}</label>` : "";
+    return `<details class="dryer" data-key="${id}"><summary>♨ ${this._t("drying")}</summary>
+      <form class="row wrap" data-form="dryer" data-ref="${id}">
+        <label>°C<input name="temp" type="number" min="45" max="${d.model === "AMS HT" ? 85 : 65}" value="45" required></label>
+        <label>h<input name="duration" type="number" min="1" max="24" value="2" required></label>${rotate}
+        <button type="button" class="btn small" data-action="dry_start" data-ref="${id}">▶ ${this._t("drying")}</button>
+      </form></details>`;
+  }
+
+  _dryTarget(id) {
+    for (const m of this._machines()) {
+      if (m.state === "offline" || m.switch_on === false) continue;
+      const unit = m.units.find((u) => id && u.drying?.device === id);
+      if (unit && !this._dryLock(m)) return { unit, name: `${m.name} · ${unit.name}` };
+    }
+    return null;
+  }
+
+  _do_dry_start(el) {
+    const target = this._dryTarget(el.dataset.ref);
+    if (!target || target.unit.drying.active || !el.form.reportValidity()) return;
+    const fields = el.form.elements;
+    const data = { device_id: el.dataset.ref, temp: fields.temp.valueAsNumber, duration: fields.duration.valueAsNumber, rotate_tray: !!fields.rotate_tray?.checked };
+    const rotation = data.rotate_tray ? ` · ${this._t("rotate_tray")}` : "";
+    this._confirm = { text: `${target.name} · ${this._t("drying")} · ${data.temp} °C · ${data.duration} h${rotation} ?`, action: "dry_send", data };
+    this._render();
+  }
+
+  _do_dry_stop(el) {
+    const target = this._dryTarget(el.dataset.ref);
+    if (!target?.unit.drying.active) return;
+    this._confirm = { text: `${target.name} · ${this._t("stop")} · ${this._t("drying")} ?`, action: "dry_send", data: { device_id: el.dataset.ref } };
+    this._render();
+  }
+
+  async _do_dry_send(el) {
+    const { confirmed, ...data } = el.dataset;
+    if (!confirmed) return;
+    this._closeDialog();
+    const d = this._dryTarget(data.device_id)?.unit.drying;
+    const start = data.temp != null;
+    const service = start ? "start_filament_drying" : "stop_filament_drying";
+    if (!d || d.active === start || !this._hass.services?.bambu_lab?.[service]) return;
+    if (start && (data.temp > (d.model === "AMS HT" ? 85 : 65) || data.temp < 45 || data.duration < 1 || data.duration > 24)) return;
+    try {
+      await this._hass.callService("bambu_lab", service, data);
+    } catch (err) {
+      this._toast(err.message || String(err));
+    }
   }
 
   _loaded(machines) {
@@ -135,7 +213,7 @@ export class WorkshopOverview {
     const units = (current?.units || [])
       .map((u) => {
         const env = this._environment(u);
-        return `<section class="card unit"><div class="uhead"><strong>${wsEsc(u.name || current.name)}</strong><span class="grow"></span><span class="lbl env">${env}</span></div>${u.slots.map((s, j) => this._slotRow(s, j + 1)).join("")}</section>`;
+        return `<section class="card unit${u.drying?.active ? " heating" : ""}" data-key="${wsEsc(u.drying?.device || u.name)}"><div class="uhead"><strong>${wsEsc(u.name || current.name)}</strong>${this._dryBadge(u.drying)}<span class="lbl env grow">${env}</span></div>${this._dryer(current, u)}${u.slots.map((s, j) => this._slotRow(s, j + 1)).join("")}</section>`;
       })
       .join("");
     const stock = this._view.low_stock

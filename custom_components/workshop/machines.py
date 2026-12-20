@@ -160,7 +160,13 @@ def _bambu_sensors(machine: Machine, entries: Iterable[er.RegistryEntry]) -> Non
             # Both sensors share the same internal slot suffix even after an entity rename.
             if match := re.search(r"_(hotend_\d+(?:_used_time)?)$", entry.unique_id):
                 machine.equipment[match[1]] = entry.entity_id
-        elif key in ("active_nozzle", "total_usage_hours") or re.fullmatch(
+        elif key in (
+            "active_nozzle",
+            "total_usage_hours",
+            "developer_lan_mode",
+            "mqtt_encryption",
+            "hybrid_mode_blocks_control",
+        ) or re.fullmatch(
             r"(left|right)_(nozzle_temp|target_nozzle_temp|nozzle_diameter|extruder_tray|extruder_filament_state)", key
         ):
             machine.equipment[key] = entry.entity_id

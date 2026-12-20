@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.3 - 2026-12-20
+
+### Features
+- Start or stop drying on supported Bambu Lab AMS units with confirmation, temperature, duration and optional spool rotation. Show progress and explain detected control restrictions.
+
+### Fixes
+- Highlight active AMS drying cycles with an orange badge and outline. Use vector icons for heat and locked controls.
+- Prefer usage hours reported by the Bambu Lab integration in machine details, label the source and fall back to Workshop hours without changing maintenance counters.
+- Collapse the entity list by default and hide it when the machine is offline or powered off.
+
 ## 1.2.0 - 2026-12-19
 
 ### Features
