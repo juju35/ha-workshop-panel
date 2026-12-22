@@ -178,3 +178,17 @@ def test_a_job_stopped_by_the_user_is_cancelled_even_with_a_failed_status() -> N
         _every_30s(tracker, _view("running", cancelled=False), NOW + timedelta(hours=1), 10)
         job = tracker.update(_view("failed", cancelled=False), None, None, NOW + timedelta(hours=2))
         assert job is not None and job["result"] == "failed"
+
+
+def test_a_code_left_by_the_job_before_does_not_cancel_the_next_one() -> None:
+    """The printer can still tell the last cancellation when the next job starts."""
+    data: dict = {}
+    tracker = Tracker(data)
+    _every_30s(tracker, _view("running", cancelled=True), NOW, 3)
+    _every_30s(tracker, _view("running", cancelled=False), NOW + timedelta(minutes=2), 10)
+    job = tracker.update(_view("finished", cancelled=False), None, None, NOW + timedelta(minutes=12))
+    assert job is not None and job["result"] == "finished"
+    _every_30s(tracker, _view("running", cancelled=True), NOW + timedelta(hours=1), 3)
+    _every_30s(tracker, _view("running", cancelled=False), NOW + timedelta(hours=1, minutes=2), 10)
+    job = tracker.update(_view("failed", cancelled=False), None, None, NOW + timedelta(hours=1, minutes=12))
+    assert job is not None and job["result"] == "failed"

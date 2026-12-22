@@ -76,7 +76,9 @@ class Tracker:
             return self._close(mid, job, state, machine, energy_kwh, weight, since)
         if job is not None:
             job.pop("offline_since", None)
-            if machine.get("cancelled"):  # told for a few seconds only, sometimes before the job is over
+            if not machine.get("cancelled"):
+                job.pop("old_code", None)
+            elif not job.get("old_code"):  # told for a few seconds only, sometimes before the job is over
                 job["cancelled"] = True
         if active and last and last["state"] in k.ACTIVE_STATES:
             prev = dt_util.parse_datetime(last["at"])
@@ -94,6 +96,8 @@ class Tracker:
                 "energy_start": energy_kwh,
                 "energy_kwh": None if energy_kwh is not None else 0.0,
             }
+            if machine.get("cancelled"):  # still the code of the job before
+                job["old_code"] = True
             self.data["open"][mid] = job
             return None
         if job is not None and active:
@@ -133,9 +137,10 @@ class Tracker:
         start = dt_util.parse_datetime(job["start"]) or end
         job["end"] = end.isoformat()
         job["duration_s"] = round((end - start).total_seconds())
+        old_code = job.pop("old_code", False)
         job["result"] = (
             "cancelled"
-            if job.pop("cancelled", False) or machine.get("cancelled")
+            if job.pop("cancelled", False) or (machine.get("cancelled") and not old_code)
             else "failed"
             if state in (k.STATE_FAILED, k.STATE_ERROR)
             else "finished"
