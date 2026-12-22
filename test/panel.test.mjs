@@ -401,3 +401,38 @@ test("the cost so far and the expected cost are shown apart", () => {
   assert.match(html, /Coût à ce stade/);
   assert.match(html, /Coût prévu<\/div><strong>3,40/);
 });
+
+test("an integration older than the panel is asked for everything", async () => {
+  const { Panel } = load();
+  const el = new Panel();
+  el.isConnected = true;
+  const asked = [];
+  const hass = mockHass();
+  hass.connection.subscribeMessage = (show, msg) => {
+    asked.push(msg);
+    if (msg.changes) return Promise.reject({ code: "invalid_format" });
+    show(mockView());
+    return Promise.resolve(() => {});
+  };
+  el.hass = hass;
+  await new Promise(setImmediate);
+  assert.deepEqual(asked.map((msg) => !!msg.changes), [true, false]);
+  assert.equal(el._error, null);
+  assert.equal(el._view.jobs.length, 1);
+});
+
+test("an update without the jobs keeps those already received", () => {
+  const el = new Panel();
+  let push;
+  const hass = mockHass();
+  hass.connection.subscribeMessage = (show) => {
+    push = show;
+    return Promise.resolve(() => {});
+  };
+  el.hass = hass;
+  push(mockView());
+  const { jobs, ...rest } = mockView();
+  push({ ...rest, running: 0 });
+  assert.equal(el._view.running, 0);
+  assert.equal(el._view.jobs[0].id, jobs[0].id);
+});

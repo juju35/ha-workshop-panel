@@ -25,6 +25,7 @@ vulture custom_components .vulture_whitelist.py --min-confidence 60
 npx --yes jscpd@5.4.2 .
 pytest
 node --test test/*.test.mjs
+pytest test/browser   # Chromium and WebKit; needs playwright and pillow
 ```
 
 ## Releasing — how it works here

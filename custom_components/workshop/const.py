@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Final
 
 DOMAIN: Final = "workshop"
-VERSION: Final = "1.5.2"
+VERSION: Final = "1.5.3"
 PANEL_URL: Final = "workshop"
 PANEL_ICON: Final = "mdi:hammer-wrench"
 STORAGE_VERSION: Final = 1
@@ -158,6 +158,9 @@ ROLES: Final = (
     "weight",
     "running",
 )
+
+# Bambu Lab: `code` of the print error sensor when the user stops a job, whose status is then the one of a failure.
+CANCELLED_CODE: Final = "0300_400C"
 
 # 1 m of 1.75 mm filament: 2.405 cm³ of PLA at 1.24 g/cm³.
 GRAMS_PER_METRE: Final = 2.98

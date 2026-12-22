@@ -1,0 +1,45 @@
+name: Browsers
+
+# The panel in Chromium and WebKit (Safari), on a phone and on a computer. Kept out of Validate, which Release waits for.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "scripts/**"
+      - "test/browser/**"
+      - ".github/workflows/browsers.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browsers-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  panel:
+    name: Panel in Chromium and WebKit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The browsers and their system libraries come with the image, of the same version as the playwright package below.
+    container: mcr.microsoft.com/playwright/python:v1.64.1-noble
+    env:
+      HOME: /root
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The frontend files are assembled from src/ (scripts/build-frontend.mjs); they are not committed.
+      - name: Build the frontend
+        uses: ./.github/actions/build-frontend
+
+      - run: pip install --break-system-packages playwright==1.64.1 pytest==9.0.2 pillow==11.3.0
+
+      - name: Run the browser tests
+        run: pytest test/browser

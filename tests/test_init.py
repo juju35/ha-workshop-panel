@@ -5,6 +5,7 @@ from __future__ import annotations
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.workshop.const import DOMAIN
@@ -86,6 +87,48 @@ async def test_websocket(hass: HomeAssistant, hass_ws_client) -> None:
     assert entry.options["phone_header"] == "tall"
     await client.send_json({"id": 7, "type": f"{DOMAIN}/settings", "settings": {"phone_header": "huge"}})
     assert not (await _result(client, 7))["success"]
+
+
+async def test_jobs_are_sent_only_when_they_change(hass: HomeAssistant, hass_ws_client) -> None:
+    entry = await _setup(hass)
+    manager = entry.runtime_data
+    client = await hass_ws_client(hass)
+
+    async def event() -> dict:
+        while (msg := await client.receive_json())["type"] != "event":
+            pass
+        return msg["event"]
+
+    def job(name: str) -> dict:
+        end = dt_util.utcnow().isoformat()
+        return {"id": name, "machine": "x", "name": name, "start": end, "end": end, "result": "finished"}
+
+    manager.data["jobs"].append(job("one"))
+    await manager.async_refresh()
+    await client.send_json({"id": 1, "type": f"{DOMAIN}/subscribe", "changes": True})
+    assert [j["name"] for j in (await event())["jobs"]] == ["one"]
+    await manager.async_refresh()
+    view = await event()
+    assert "jobs" not in view and view["machines"] and view["stats"]["today"]["jobs"] == 1
+    manager.data["jobs"].append(job("two"))
+    await manager.async_refresh()
+    assert [j["name"] for j in (await event())["jobs"]] == ["two", "one"]
+
+    # A panel still open from an older version does not ask for the changes: it gets everything each time.
+    await client.send_json({"id": 2, "type": f"{DOMAIN}/subscribe"})
+    assert len((await event())["jobs"]) == 2
+    await manager.async_refresh()
+    both = [await event(), await event()]
+    assert sorted("jobs" in view for view in both) == [False, True]
+
+
+async def test_a_price_must_be_a_finite_number(hass: HomeAssistant, hass_ws_client) -> None:
+    entry = await _setup(hass)
+    client = await hass_ws_client(hass)
+    for msg_id, price in enumerate(("inf", "nan", -1), start=1):
+        await client.send_json({"id": msg_id, "type": f"{DOMAIN}/settings", "settings": {"filament_price": price}})
+        assert not (await _result(client, msg_id))["success"]
+    assert "filament_price" not in entry.options
 
 
 async def test_single_instance(hass: HomeAssistant) -> None:

@@ -17,6 +17,7 @@ const wsNodeKey = (node) => {
 };
 
 function wsReconcile(parent, draft) {
+  parent.wsHtml = null; // no longer what _updateContent last wrote in it
   let current = parent.firstChild;
   for (const next of [...draft.childNodes]) {
     const key = wsNodeKey(next);
@@ -140,16 +141,22 @@ export class WorkshopPanel extends HTMLElement {
     const unsub = this._hass.connection
       .subscribeMessage(
         (view) => {
-          this._view = view;
+          this._view = { jobs: this._view?.jobs || [], ...view }; // the jobs come only when they changed
           this._error = null;
           this._retries = 0;
           this._render(true);
         },
-        { type: "workshop/subscribe" },
+        { type: "workshop/subscribe", ...(this._everything ? {} : { changes: true }) },
       )
-      .catch(() => {
+      .catch((err) => {
         if (this._unsub !== unsub) return; // the panel was left meanwhile
         this._unsub = null;
+        // Updated, Home Assistant not restarted yet: the integration at work does not know `changes`.
+        if (err?.code === "invalid_format" && !this._everything) {
+          this._everything = true;
+          this._subscribe();
+          return;
+        }
         this._error = "not_loaded";
         this._render();
         // Home Assistant may still be starting: ask again after 3 s, then less and less often, up to a minute.
@@ -174,9 +181,11 @@ export class WorkshopPanel extends HTMLElement {
       parent.innerHTML = html;
       return;
     }
+    if (parent.wsHtml === html) return;
     const draft = parent.ownerDocument.createElement("template");
     draft.innerHTML = html;
     wsReconcile(parent, draft.content);
+    parent.wsHtml = html;
   }
 
   _render(fromData = false) {
