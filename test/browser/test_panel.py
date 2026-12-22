@@ -73,6 +73,14 @@ def test_every_tab_fits_the_screen(page: Page) -> None:
         assert page.evaluate("panel.scrollWidth - panel.clientWidth") <= 0, tab
 
 
+def test_the_figures_take_one_line_on_a_tablet(page: Page) -> None:
+    lines = "new Set([...panel.shadowRoot.querySelectorAll('.kpi')].map((kpi) => kpi.offsetTop)).size"
+    for width, expected in ((390, 2), (768, 1), (834, 1), (1280, 1)):
+        page.set_viewport_size({"width": width, "height": 812})
+        page.evaluate("(width) => { panel.style.width = `${width}px`; }", width)
+        assert page.evaluate(lines) == expected, width
+
+
 def test_history_keeps_its_jobs_and_redraws_only_what_changed(page: Page) -> None:
     _open(page, "history")
     page.evaluate("panel._do_period({ dataset: { period: 'days30' } })")

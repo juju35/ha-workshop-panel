@@ -73,10 +73,11 @@ main { max-width: 1240px; margin: 0 auto; padding: 20px; display: flex; flex-dir
 .bar > div, .bar > span { display: block; height: 100%; background: var(--ws-accent); border-radius: 3px; }
 .bar.big { height: 8px; flex: 1; }
 .bar .low, .bar .bad { background: var(--bad); } .bar .warn { background: var(--warn); } .bar .ok { background: var(--ws-accent); }
-.kpis { display: flex; flex-wrap: wrap; padding: 6px; }
-.kpi { flex: 1 1 200px; display: flex; gap: 12px; align-items: center; justify-content: center; padding: 10px; }
-.kpi strong { font-size: 22px; }
-.kicon { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--c) 15%, transparent); color: var(--c); font-weight: 700; }
+/* One line from 600 px of strip, whatever the sidebar takes; two per line under that */
+.kpis { display: flex; flex-wrap: wrap; padding: 4px; }
+.kpi { flex: 1 1 clamp(20%, (600px - 100%) * 999, 40%); min-width: 0; display: flex; gap: 8px; align-items: center; justify-content: center; padding: 4px 6px; }
+.kpi strong { font-size: 18px; }
+.kicon { flex: none; width: 28px; height: 28px; font-size: 14px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--c) 15%, transparent); color: var(--c); font-weight: 700; }
 .alerts { display: flex; flex-direction: column; gap: 4px; background: color-mix(in srgb, var(--warn) 10%, var(--ws-card)); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); border-radius: 10px; padding: 8px 12px; }
 .alert-row { display: flex; gap: 10px; align-items: center; border: 0; background: transparent; text-align: left; padding: 6px 4px; cursor: pointer; font-size: 14px; color: color-mix(in srgb, var(--warn) 45%, var(--primary-text-color)); }
 .bench { overflow-x: auto; padding-bottom: 4px; display: flex; gap: 20px; }
@@ -299,12 +300,11 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
   .media { flex-basis: 100%; aspect-ratio: 16/9; min-height: 0; }
   .full-body { padding: 9px; }
   .slot .sbar { display: none; }
-  .kpis .kpi { padding: 4px; flex-direction: row; gap: 6px; }
+  .kpi { padding: 4px; gap: 6px; }
   .kpi strong { font-size: 17px; }
   .kpi .lbl { font-size: 12px; }
   .compact .ctitle { display: none; }
   .bar-content { padding: 0 12px; gap: 10px; } .tabs { gap: 18px; padding: 0 12px; } .compact { padding: 0 12px; gap: 8px; }
-  .kpi { flex: 1 1 40%; flex-direction: column; gap: 4px; }
   .pills { gap: 4px; } .pill-tab { width: 34px; height: 34px; } main { padding: 12px; }
   .grid2 { grid-template-columns: 1fr; } .cols { grid-template-columns: 1fr; }
   .timeline { --ws-lane: 92px; }
