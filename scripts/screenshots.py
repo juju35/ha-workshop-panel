@@ -630,8 +630,19 @@ def shot(page) -> bytes:
     return page.locator("workshop-panel").screenshot(animations="disabled")
 
 
-def header_gif(browser, theme: str) -> None:
-    page = open_panel(browser, theme, "workshop")
+# The animated header of each tab: its file name
+HEADER_GIFS = {
+    "workshop": "header-animated",
+    "machines": "header-machines",
+    "materials": "header-materials",
+    "history": "header-history",
+    "upkeep": "header-upkeep",
+    "settings": "header-settings",
+}
+
+
+def header_gif(browser, theme: str, tab: str) -> None:
+    page = open_panel(browser, theme, tab)
     frames = []
     for i in range(24):
         pause_animations(page, i * 125)
@@ -642,7 +653,7 @@ def header_gif(browser, theme: str) -> None:
             im = Image.open(io.BytesIO(png)).crop((0, 0, WIDTH, 90))
             im.save(tmp / f"f{i:02d}.png")
         suffix = "-dark" if theme == "dark" else ""
-        out = OUT / f"header-animated{suffix}.gif"
+        out = OUT / f"{HEADER_GIFS[tab]}{suffix}.gif"
         gif = tmp / "out.gif"
         subprocess.run(
             [
@@ -692,7 +703,8 @@ def main() -> None:
             clip = {"x": 0, "y": 0, "width": 390, "height": 520}
             save(OUT / f"phone-tall{suffix}.png", page.screenshot(clip=clip, animations="disabled"))
             page.close()
-            header_gif(browser, theme)
+            for tab in HEADER_GIFS:
+                header_gif(browser, theme, tab)
         browser.close()
     json.dumps(VIEW)  # the mock must stay serialisable (it is sent to the page as JSON)
 

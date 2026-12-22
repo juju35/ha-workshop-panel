@@ -6,6 +6,8 @@ import "./language.js";
 import "./format.js";
 import "./drawings-data.js";
 import "./drawings.js";
+import "./header-parts.js";
+import "./header-scenes.js";
 import "./header.js";
 import "./phone.js";
 import "./styles.js";

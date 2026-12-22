@@ -44,7 +44,7 @@ main { padding-left: calc(20px + var(--ph-l,0px)); padding-right: calc(20px + va
 @media (max-width: 600px) { .tabs { border-left-width: calc(12px + var(--ph-l,0px)); border-right-width: calc(12px + var(--ph-r,0px)); }
   main { padding-left: calc(12px + var(--ph-l,0px)); padding-right: calc(12px + var(--ph-r,0px)); }
   .compact { padding-left: calc(12px + var(--ph-l,0px)); padding-right: calc(12px + var(--ph-r,0px)); }
-  .hdr .titles { flex: 1 1 0; } .hdr .bar-content > .grow { display: none; } .hdr .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .hdr .title-row { min-width: 0; } .hdr .title-row h1 { flex: none; } .hdr .title-row .pill { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; } }
+  .hdr .titles { flex: 1 1 0; } .hdr .bar-content > .grow { display: none; } .hdr .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .hdr .title-row { min-width: 0; } .hdr h1 { font-size: 19px; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .hdr .chips { flex-wrap: nowrap; } .hdr .pill ~ .sub { display: none; } }
 :host([ph-tall]) .hdr { height: calc(118px + var(--ph-t,0px)); }
 :host([ph-tall]) .hdr .bar-content { height: 66px; }
 :host([ph-tall]) .hdr .scene { height: 63px; }

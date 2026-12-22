@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.0 - 2026-12-22
+
+### Features
+- Give each tab its own illustrated header, light or dark with the theme: the bench, the machine hall, the filament store, the shop window, the service bay and the switchboard.
+- Show the workshop as it is in them: the state and progress of each machine, the colour and what is left of each spool, the jobs and costs of the last 7 days, the most urgent upkeep tasks, the prices and automations of Settings.
+- Use the name of the open tab as the header's title.
+
 ## 1.6.0 - 2026-12-22
 
 ### Features

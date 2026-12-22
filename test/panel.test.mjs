@@ -505,3 +505,64 @@ test("a machine with a camera or a model picture gets the large picture, a drawi
   el.hass.states["camera.p1s"] = { state: "idle", attributes: { entity_picture: "/api/camera_proxy/camera.p1s" } };
   assert.match(el._fullCard(m), /<article class="full pictured">.*<img class="cam camera"/);
 });
+
+const header = (el, tab) => {
+  el._tab = tab;
+  return el._topContent();
+};
+
+test("each tab has its own header, titled with its name", () => {
+  const el = new Panel();
+  el.hass = mockHass("fr");
+  el._view = mockView();
+  const tabs = ["workshop", "machines", "materials", "history", "upkeep", "settings"];
+  const scenes = new Set();
+  for (const tab of tabs) {
+    const html = header(el, tab);
+    assert.ok(html.includes(`<h1>${STRINGS.fr[`tab_${tab}`]}</h1>`), tab);
+    assert.doesNotMatch(html, /NaN|undefined|Infinity/, tab);
+    assert.equal(header(el, tab), html, `${tab}: the same view draws the same scene`);
+    scenes.add(html.match(/<svg class="scene"[\s\S]*/)[0]);
+  }
+  assert.equal(scenes.size, tabs.length);
+});
+
+test("the headers are drawn without machines, spools, jobs nor tasks, at any width", () => {
+  const el = new Panel();
+  el.hass = mockHass("en");
+  for (const width of [320, 390, 700, 1024, 1900]) {
+    el.clientWidth = width;
+    for (const view of [null, { ...mockView(), machines: [], stock: [], low_stock: [], jobs: [], tasks: [], alerts: [], stats: {} }, mockView()]) {
+      el._view = view;
+      for (const tab of ["workshop", "machines", "materials", "history", "upkeep", "settings"]) assert.doesNotMatch(header(el, tab), /NaN|undefined|Infinity/, `${tab} ${width}`);
+    }
+  }
+});
+
+test("the headers show the workshop's own data", () => {
+  const el = new Panel();
+  el.hass = mockHass("en");
+  el._view = mockView();
+  el._view.jobs[0].end = "2026-12-19T11:05:00+00:00";
+  assert.match(header(el, "machines"), />Error<\/text>/);
+  assert.match(header(el, "materials"), />40 g<\/text>/);
+  assert.match(header(el, "history"), />€1.62<\/text>/);
+  assert.match(header(el, "upkeep"), />184 h<\/text>/);
+  assert.match(header(el, "settings"), />€0.25<\/text>/);
+  assert.doesNotMatch(header(el, "settings"), /hs-bob|50°/); // no notification service, no automatic power off
+  Object.assign(el._view.options, { notify: "notify.phone", auto_off: true });
+  assert.match(header(el, "settings"), /hs-bob[\s\S]*>50°</);
+});
+
+test("nothing an integration gives becomes markup in the headers", () => {
+  const el = new Panel();
+  el.hass = mockHass("en");
+  el._view = mockView();
+  const bad = '"><img src=x>';
+  for (const m of el._view.machines) {
+    Object.assign(m, { name: bad, temperature: bad, progress: m.progress === null ? null : bad });
+    for (const u of m.units) for (const s of u.slots) s.color = bad;
+  }
+  for (const r of el._view.stock) r.color = bad;
+  for (const tab of ["workshop", "machines", "materials", "history", "upkeep", "settings"]) assert.ok(!header(el, tab).includes("<img"), tab);
+});

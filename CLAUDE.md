@@ -77,7 +77,7 @@ and the « no machine » text of the panel.
 - The panel is split into ES modules in `src/workshop-panel/` (entry `index.js`), assembled by `scripts/build-frontend.mjs`
   into `custom_components/workshop/frontend/workshop-panel.js` (not committed). Modules by role: constants, language,
   format, drawings (`drawings-data.js` is generated: the printers come from ha-3d-printer-card's code, the other machines
-  are drawn for this panel), header, styles, panel, cards, one module per tab, register. Each tab is a class whose methods
+  are drawn for this panel), header (the frame), header-scenes (one scene per tab, from the view), header-parts (their shapes), styles, panel, cards, one module per tab, register. Each tab is a class whose methods
   `register.js` copies onto `WorkshopPanel.prototype`. Top-level names are unique across modules (one scope once assembled).
 - The sidebar badge `custom_components/workshop/frontend/workshop-badge.js` stays hand-written.
 - Translations: one file per language in `src/workshop-panel/i18n/<lang>.js`, gathered by `i18n/strings.js`; the panel keeps

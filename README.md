@@ -39,7 +39,16 @@ Machines of the integrations you already use are **found by themselves** (Bambu 
 ## Features
 
 ### Illustrated top bar
-The workshop on its bench: a pegboard with its tools, a shelf of the spools loaded in the machines, and the machines themselves, each with its status light, animated while they work (the toolhead travels, the laser beam pulses, the spindle turns, heat rises from the dryer). The title carries a status pill (machines running, or alerts) and up to three chips of the machines at work, errors first. Scrolling folds the bar into a compact sticky bar whose tabs become round icon pills; on a phone the scene leaves room for the title.
+One scene per tab, light or dark with the theme, drawn from the workshop's own data:
+
+- **Workshop**: the machines on the bench, animated while they work (the toolhead travels, the laser beam pulses, the spindle turns), a status light each, the loaded spools on the shelf.
+- **Machines**: the machine hall, one plinth per machine with its progress, temperature or error, and a green, amber or red stack light.
+- **Materials**: the filament store, each spool with its colour and what is left, a red tag on a low one; the AMS and the dryer, with heat while they dry.
+- **History & costs**: the finished and failed jobs of the last 7 days and their cost on the board, the latest jobs with their price (the parts are decorative; a failed job is a tangle), the cost of the week on the till.
+- **Upkeep**: the three most urgent tasks, the hours counted since the last upkeep, the machine to look after on the table (empty when nothing is due).
+- **Settings**: a breaker per machine (up when it is shown), the prices, the notifications, the plug and its temperature, the fan of the extraction.
+
+The title is the tab's name, with a status pill (machines running, or alerts) and up to three chips of the machines at work, errors first. What does not fit the width is left out. Scrolling folds the bar into a compact sticky bar whose tabs become round icon pills.
 
 ### Workshop tab
 - Key numbers: machines, running, spools, low stock.
@@ -163,10 +172,20 @@ The diagnostics list the machines found (kind, integration, model, the roles fou
 | <img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/screenshots/phone-tall.png" alt="On a phone, tall header" width="240"> | <img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/screenshots/phone-tall-dark.png" alt="On a phone, tall header, dark" width="240"> |
 
 ### Animations
-The top bar while the machines work: the printers' toolheads travel, the laser beam pulses, heat rises from the dryer, the extractor's fan turns.
+The top bar of each tab while the machines work: the printers' toolheads travel, the laser beam pulses, the crane crosses the hall, heat rises from the dryer, the extraction fan turns.
 
-<img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/screenshots/header-animated.gif" alt="Animated top bar" width="640">
-<img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/screenshots/header-animated-dark.gif" alt="Animated top bar, dark" width="640">
+<img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/screenshots/header-animated.gif" alt="Workshop header, animated" width="640">
+<img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/screenshots/header-animated-dark.gif" alt="Workshop header, animated, dark" width="640">
+<img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/screenshots/header-machines.gif" alt="Machines header, animated" width="640">
+<img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/screenshots/header-machines-dark.gif" alt="Machines header, animated, dark" width="640">
+<img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/screenshots/header-materials.gif" alt="Materials header, animated" width="640">
+<img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/screenshots/header-materials-dark.gif" alt="Materials header, animated, dark" width="640">
+<img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/screenshots/header-history.gif" alt="History and costs header, animated" width="640">
+<img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/screenshots/header-history-dark.gif" alt="History and costs header, animated, dark" width="640">
+<img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/screenshots/header-upkeep.gif" alt="Upkeep header, animated" width="640">
+<img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/screenshots/header-upkeep-dark.gif" alt="Upkeep header, animated, dark" width="640">
+<img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/screenshots/header-settings.gif" alt="Settings header, animated" width="640">
+<img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/screenshots/header-settings-dark.gif" alt="Settings header, animated, dark" width="640">
 
 ## How it works
 - **Finding machines**: every device of a known integration is a machine (its sub-devices, such as AMS units, are joined to it); the role of each of its entities (status, progress, time left, temperatures, light, camera, buttons…) is recognised from its entity id, translation key or name. A machine added by hand names its entities.

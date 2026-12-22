@@ -3,7 +3,7 @@
 // (overview-tab.js, machines-tab.js…), copied onto this class by register.js.
 import { WS_ACTIVE, WS_INTEGRATIONS, WS_TABS, WS_TONE } from "./constants.js";
 import { wsDuration, wsEdited, wsEsc, wsIcon, wsMoney, wsNum } from "./format.js";
-import { wsHeaderScene } from "./header.js";
+import { wsHeaderScene, wsHeaderWall } from "./header.js";
 import { WORKSHOP_PHONE_CSS } from "./phone.js";
 import { wsLocale, wsStrings, wsText } from "./language.js";
 import { WS_STYLES } from "./styles.js";
@@ -263,10 +263,20 @@ export class WorkshopPanel extends HTMLElement {
   }
 
   // The header's scene, as wide as the header, clear of what is at the right edge of the screen.
-  _scene(machines) {
+  _scene(machines, textEnd) {
     this._phone?.();
     const side = Number.parseFloat(this.style?.getPropertyValue?.("--ph-r")) || 0;
-    return wsHeaderScene(machines, this._night, this.parentElement?.clientWidth || this.clientWidth || 1280, { tall: this.hasAttribute?.("ph-tall"), side });
+    const data = {
+      view: this._view || {},
+      machines,
+      all: this._view?.machines || [],
+      spools: this._tab === "materials" && this._view ? this._allSpools() : [],
+      tr: (key) => this._t(key),
+      num: (value) => wsNum(value, this._locale),
+      locale: this._locale,
+      zone: this._hass?.config?.time_zone,
+    };
+    return wsHeaderScene(this._tab, data, this._night, this.parentElement?.clientWidth || this.clientWidth || 1280, { tall: this.hasAttribute?.("ph-tall"), side, textEnd });
   }
 
   _topContent() {
@@ -300,10 +310,16 @@ export class WorkshopPanel extends HTMLElement {
         `<a href="?tab=${t.id}" data-tab="${t.id}" class="${t.id === this._tab ? "active" : ""}" aria-label="${wsEsc(this._t(`tab_${t.id}`))}"${t.id === this._tab ? ' aria-current="page"' : ""}>${wsIcon(t.icon, 18)}<span>${this._t(`tab_${t.id}`)}</span></a>`,
     ).join("");
     const menu = this._narrow ? `<ha-menu-button class="menu" aria-label="${wsEsc(this._t("menu"))}"></ha-menu-button>` : "";
-    const icon = `<div class="icon">${wsIcon(WS_TABS[4].icon, 22, "#fbbf24")}<span class="icon-dot ${dotTone}"></span></div>`;
+    const icon = `<div class="icon">${wsIcon(WS_TABS[4].icon, 22)}<span class="icon-dot ${dotTone}"></span></div>`;
     const alertBtn = `<button class="round" data-action="alerts" aria-label="${wsEsc(this._t("alerts_button"))}">${wsIcon("M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0", 18, "currentColor")}${alerts.length ? `<span class="count">${alerts.length}</span>` : ""}</button>`;
-    const scene = this._headerHidden() ? "" : `<header class="hdr${this._night ? " night" : ""}">${this._scene(machines)}<div class="bar-content">${menu}${icon}<div class="titles"><div class="title-row"><h1>${this._t("title")}</h1>${pill}</div><div class="chips">${chipHtml || `<span class="sub">${this._t("subtitle")}</span>`}</div></div><span class="grow"></span>${alertBtn}</div></header>`;
-    return `${scene}<nav class="tabs">${tabs}</nav><div class="compact${this._folded || this._headerHidden() ? " shown" : ""}">${menu}${icon}<strong class="ctitle">${this._t("title")}</strong>${this._narrow ? "" : pill}<span class="grow"></span><div class="pills">${WS_TABS.map((t) => `<a href="?tab=${t.id}" data-tab="${t.id}" class="pill-tab${t.id === this._tab ? " active" : ""}" aria-label="${wsEsc(this._t(`tab_${t.id}`))}">${wsIcon(t.icon, 17)}</a>`).join("")}</div></div>`;
+    const title = this._t(`tab_${this._tab}`);
+    // Where the text ends, near enough: the scene starts after it. On a phone the pill goes under the title.
+    const wide = (html, letter) => html.replace(/<[^>]*>/g, "").length * letter;
+    const line = this._narrow ? 0 : wide(chipHtml, 7) + chips.slice(0, 4).length * 34;
+    const textEnd = (this._narrow ? 108 : 78) + Math.max(title.length * 11.5 + (this._narrow ? 0 : wide(pill, 7) + 34), line);
+    const second = `${this._narrow ? pill : ""}${chipHtml || `<span class="sub">${this._t("subtitle")}</span>`}`;
+    const scene = this._headerHidden() ? "" : `<header class="hdr${this._night ? " night" : ""}" style="background:${wsHeaderWall(this._tab, this._night)}">${this._scene(machines, textEnd)}<div class="bar-content">${menu}${icon}<div class="titles"><div class="title-row"><h1>${title}</h1>${this._narrow ? "" : pill}</div><div class="chips">${second}</div></div><span class="grow"></span>${alertBtn}</div></header>`;
+    return `${scene}<nav class="tabs">${tabs}</nav><div class="compact${this._folded || this._headerHidden() ? " shown" : ""}">${menu}${icon}<strong class="ctitle">${title}</strong>${this._narrow ? "" : pill}<span class="grow"></span><div class="pills">${WS_TABS.map((t) => `<a href="?tab=${t.id}" data-tab="${t.id}" class="pill-tab${t.id === this._tab ? " active" : ""}" aria-label="${wsEsc(this._t(`tab_${t.id}`))}">${wsIcon(t.icon, 17)}</a>`).join("")}</div></div>`;
   }
 
   _afterRender() {
