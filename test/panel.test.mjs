@@ -451,3 +451,14 @@ test("the notification service is chosen from a list that keeps the saved one", 
   el._view.options.notify = "mobile_app_away"; // saved without its domain, its phone away
   assert.match(el._settingsTab(), /<option value="notify.mobile_app_away" selected>/);
 });
+
+test("a machine with a camera or a model picture gets the large picture, a drawing does not", () => {
+  const el = new Panel();
+  el._view = mockView();
+  el.hass = mockHass("en");
+  const m = el._view.machines[0];
+  m.camera = "camera.p1s"; // known to the machine, absent from Home Assistant
+  assert.match(el._fullCard(m), /<article class="full">/);
+  el.hass.states["camera.p1s"] = { state: "idle", attributes: { entity_picture: "/api/camera_proxy/camera.p1s" } };
+  assert.match(el._fullCard(m), /<article class="full pictured">.*<img class="cam camera"/);
+});

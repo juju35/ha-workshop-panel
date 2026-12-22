@@ -85,6 +85,13 @@ main { max-width: 1240px; margin: 0 auto; padding: 20px; display: flex; flex-dir
 .srow { display: flex; justify-content: space-between; align-items: flex-start; }
 .full { display: flex; flex-wrap: wrap; border-radius: 10px; overflow: hidden; background: var(--ws-card); }
 .media { flex: 1 1 clamp(280px, 38%, 430px); position: relative; min-height: 168px; background: #1f2937; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+/* A camera or the model's picture is drawn large, in 16:9: about 60 % of the card with the readings at its side, the whole
+   width above them when they would be under 400 px. The height comes from ::before: WebKit gives an aspect-ratio the height
+   of the width before it grows. */
+.pictured .media { flex: 1 1 58%; }
+.pictured .media::before { content: ""; padding-top: 56.25%; }
+.pictured .full-body { flex-basis: 400px; flex-grow: 1; }
+.media .cam.model { object-fit: contain; }
 .media slot { position: absolute; inset: 0; display: grid; align-items: center; }
 .media ::slotted(*) { width: 100%; --ha-card-border-width: 0; --ha-card-border-radius: 0; }
 .media .seg { z-index: 1; }
