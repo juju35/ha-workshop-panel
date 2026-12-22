@@ -132,15 +132,34 @@ export class WorkshopUpkeep {
   }
 
   _do_task_delete(el) {
-    this._task({ op: "delete", task: el.dataset.task });
+    const { task, confirmed } = el.dataset;
+    if (!confirmed) {
+      const found = this._view.tasks.find((t) => t.id === task);
+      if (!found) return;
+      const what = [found.machine_name, this._taskName(found), this._t("delete")].filter(Boolean).join(" · ");
+      this._confirm = { text: `${what} ?`, action: "task_delete", data: { task } };
+      this._render();
+      return;
+    }
+    this._closeDialog();
+    this._task({ op: "delete", task });
   }
 
-  _do_task_add(el) {
+  async _do_task_add(el) {
     const fields = this._formFields(el);
     if (!fields) return;
     const { form, data } = fields;
     const num = (v) => (v === "" || v === undefined ? null : Number(v));
-    this._task({ op: "add", machine: data.machine, name: data.name.trim(), every_hours: num(data.every_hours), every_jobs: num(data.every_jobs), every_days: num(data.every_days) });
-    form.reset();
+    const every = { every_hours: num(data.every_hours), every_jobs: num(data.every_jobs), every_days: num(data.every_days) };
+    if (!Object.values(every).some((n) => n > 0)) {
+      // The browser's own message, in the user's language, on the first interval.
+      const first = form.elements.every_hours;
+      first.value = "";
+      first.required = true;
+      first.reportValidity();
+      first.required = false;
+      return;
+    }
+    if (await this._task({ op: "add", machine: data.machine, name: data.name.trim(), ...every })) form.reset();
   }
 }

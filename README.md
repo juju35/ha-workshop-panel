@@ -45,7 +45,7 @@ The workshop on its bench: a pegboard with its tools, a shelf of the spools load
 - Key numbers: machines, running, spools, low stock.
 - Alerts: a machine in error or failed, an upkeep task overdue — one click opens it.
 - **The bench**: every machine as a tile grouped by kind (3D printing, resin, laser, CNC, dryer, extraction), filtered by kind; pick one to show it in full.
-- **Running**: the machines at work sorted by the nearest end — the first in full (camera or drawing, job, progress, end, layers, temperatures, power, cost so far, pause / resume / stop, light, plug), the others as compact rows. The camera shows a snapshot refreshed every 10 seconds; **Live** starts the stream on demand. A Bambu Lab H2C/H2D shows both nozzles (temperature, diameter, filament) and its Hotend Rack heads.
+- **Running**: the machines at work sorted by the nearest end — the first in full (camera or drawing, job, progress, end, layers, temperatures, power, cost so far and expected cost, pause / resume / stop, light, plug), the others as compact rows. The camera shows a snapshot refreshed every 10 seconds; **Live** starts the stream on demand. A Bambu Lab H2C/H2D shows both nozzles (temperature, diameter, filament) and its Hotend Rack heads.
 - **Today**: a timeline per machine of the jobs done, failed and running, with the « now » line.
 - **Loaded materials**: the units of a machine (AMS, AMS lite, CFS, ACE…) with their temperature, humidity, drying status and spools (colour, material, what is left, the one in use), and the spools running low.
 
@@ -127,10 +127,10 @@ Everything is set in the panel's **Settings** tab (stored in the integration's o
 | Resin by default (per litre) | 30 | Material part of a resin job (its material in ml) |
 | Machine wear (per hour) | 0.30 | Wear part, per hour of a machine (not dryers and extractors) |
 | Notification service | — | e.g. `notify.mobile_app_phone`; empty: no notification |
-| End of a job / Errors / Spool running low | on | What is notified (end with a camera picture) |
+| End of a job / Pauses, errors and failed jobs / Spool running low | on | What is notified (with a camera picture, except the spools). A pause asked from the panel is not notified |
 | Low stock under (g) | 100 | Threshold of a low spool |
-| Turn the plug off after cooling down | off | Once a job ended, after the delay and with the nozzle under the temperature |
-| Nozzle under (°C) / After the end (min) | 50 / 10 | When the plug is turned off |
+| Turn the plug off after cooling down | off | Once a job ended, after the delay and with every nozzle and the bed under the temperature; never while one of them gives no reading |
+| Nozzles and bed under (°C) / After the end (min) | 50 / 10 | When the plug is turned off |
 | Extractors with the laser and enclosed prints | off | Runs the extractors while a laser (or a machine marked « run the extractors ») works |
 | Stop after (min) | 5 | Extraction after the end |
 | Illustrated top bar | shown | Shown, hidden |

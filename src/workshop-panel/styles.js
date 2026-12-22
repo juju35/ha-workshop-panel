@@ -91,8 +91,8 @@ main { max-width: 1240px; margin: 0 auto; padding: 20px; display: flex; flex-dir
 .media .cam { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .media .art { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; background: #f1ece4; }
 :host(.night) .media .art { background: #2a2a33; }
-.seg { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; background: rgba(17,24,39,.55); border-radius: 999px; padding: 4px; gap: 4px; }
-.seg button { border: 0; border-radius: 999px; padding: 7px 14px; font-size: 13px; font-weight: 600; background: transparent; color: #e5e7eb; cursor: pointer; }
+.seg { width: max-content; position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; background: rgba(17,24,39,.55); border-radius: 999px; padding: 4px; gap: 4px; }
+.seg button { border: 0; border-radius: 999px; padding: 7px 14px; font-size: 13px; font-weight: 600; background: transparent; color: #e5e7eb; cursor: pointer; white-space: nowrap; }
 .seg button.on { background: rgba(255,255,255,.18); color: #fff; }
 .full-body { flex: 999 1 390px; min-width: 0; padding: 12px; display: flex; flex-direction: column; gap: 8px; overflow-wrap: anywhere; }
 .tools, .heads { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }

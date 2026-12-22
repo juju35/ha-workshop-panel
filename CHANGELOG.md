@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.5.2 - 2026-12-22
+
+### Fixes
+- Turn the plug off only once every nozzle (both on an H2C) and the bed have cooled down, and never while one of them gives no reading.
+- Save the machine hours and the energy every 5 minutes during a job and when Home Assistant stops: a restart no longer loses them.
+- Keep one job when Home Assistant or the machine's integration restarts in the middle of it: it was closed and counted a second time.
+- Count the material of a Bambu Lab job as it goes instead of the whole plate from the start, also for a cancelled or failed job, and show the expected cost next to the cost so far.
+- Read the units of the energy, power and material sensors (Wh, kW, metres of filament from Klipper…).
+- Notify a pause or an error in the middle of a job, except a pause asked from the panel.
+- Save only what was changed in a machine's editor: renaming a machine no longer disables its automatic power off, nor freezes its entities.
+- Ask for an emptied price or number instead of saving zero.
+- Connect again by itself when the panel is opened before Home Assistant has started.
+- Ask before deleting an upkeep task, and require an interval for a new one.
+- Keep « Live » on one line in the camera's selector.
+
 ## 1.5.1 - 2026-12-22
 
 ### Fixes

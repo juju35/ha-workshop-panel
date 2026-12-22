@@ -1,7 +1,7 @@
 // ── Settings tab: the machines (shown, changed, added from their entities), sources, costs, notifications, display ──
 import { WS_KINDS, WS_ROLES_BY_KIND } from "./constants.js";
 import { DRAWING_KEYS, drawingSvg } from "./drawings.js";
-import { wsEsc } from "./format.js";
+import { wsEdited, wsEsc } from "./format.js";
 
 // Entities a role can take, by domain.
 const WS_ROLE_DOMAINS = {
@@ -18,7 +18,7 @@ export class WorkshopSettings {
     const toggle = (key, label, help = "") =>
       `<label class="trow"><span class="grow"><strong>${label}</strong>${help ? `<span class="lbl">${help}</span>` : ""}</span><input type="checkbox" class="switch" name="${key}" ${o[key] ? "checked" : ""}></label>`;
     const field = (key, label, type = "number", step = "any") =>
-      `<label><span class="lbl small">${label}</span><input name="${key}" type="${type}" step="${step}" value="${wsEsc(o[key])}"></label>`;
+      `<label><span class="lbl small">${label}</span><input name="${key}" type="${type}" step="${step}" ${type === "number" ? 'min="0" required' : ""} value="${wsEsc(o[key])}"></label>`;
     const sources = ["ams", "spoolman", "filament_manager"]
       .map((s) => `<label class="trow"><span class="grow"><strong>${this._t(`source_${s}`)}</strong></span><input type="checkbox" class="switch" name="source_${s}" ${o.sources.includes(s) ? "checked" : ""}></label>`)
       .join("");
@@ -61,10 +61,10 @@ export class WorkshopSettings {
       .map((r) => `<label><span class="lbl small">${this._t(`role_${r}`)}</span><input name="role_${r}" list="ws-dl-${(WS_ROLE_DOMAINS[r] || ["sensor"]).join("_")}" value="${wsEsc(ents[r] || "")}" placeholder="${(WS_ROLE_DOMAINS[r] || ["sensor"])[0]}.…"></label>`)
       .join("");
     const kinds = WS_KINDS.map((k) => `<option value="${k}" ${k === kind ? "selected" : ""}>${this._t(`kind_${k}`)}</option>`).join("");
-    const drawings = [`<option value="">${this._t("drawing_auto")}</option>`, ...DRAWING_KEYS.map((d) => `<option value="${d}" ${conf.drawing === d ? "selected" : ""}>${d}</option>`)].join("");
-    const check = (key, label) => `<label class="trow"><span class="grow">${label}</span><input type="checkbox" class="switch" name="${key}" ${conf[key] ? "checked" : ""}></label>`;
+    const drawings = [`<option value="" ${conf.drawing ? "" : "selected"}>${this._t("drawing_auto")}</option>`, ...DRAWING_KEYS.map((d) => `<option value="${d}" ${conf.drawing === d ? "selected" : ""}>${d}</option>`)].join("");
+    const check = (key, label) => `<label class="trow"><span class="grow">${label}</span><input type="checkbox" class="switch" name="${key}" ${conf[key] ?? (key === "auto_off" && this._view.options.auto_off) ? "checked" : ""}></label>`;
     const del = m ? `<button class="btn ghost danger" type="button" data-action="delete_machine" data-machine="${m.id}">${this._t("delete")}</button>` : "";
-    return `<form class="editor" data-form="machine" data-machine="${m?.id || ""}">${lists}<div class="grid3"><label><span class="lbl small">${this._t("name")}</span><input name="name" value="${wsEsc(conf.name || m?.name || "")}" required></label><label><span class="lbl small">${this._t("kind")}</span><select name="kind" data-change="edit_kind">${kinds}</select></label><label><span class="lbl small">${this._t("brand")}</span><input name="brand" value="${wsEsc(conf.brand || m?.brand || "")}"></label><label><span class="lbl small">${this._t("model")}</span><input name="model" value="${wsEsc(conf.model || m?.model || "")}"></label><label><span class="lbl small">${this._t("drawing")}</span><select name="drawing">${drawings}</select></label><label><span class="lbl small">${this._t("power_threshold")}</span><input name="power_threshold" type="number" min="0" step="1" value="${wsEsc(conf.power_threshold ?? "")}"></label></div>${check("auto_off", this._t("auto_off_machine"))}${check("needs_extraction", this._t("needs_extraction"))}<h3>${this._t("entities")}</h3><div class="grid3">${roleFields}</div><div class="row end">${del}<span class="grow"></span><button class="btn" type="button" data-action="edit_machine" data-machine="">${this._t("cancel")}</button><button class="btn primary" type="button" data-action="save_machine">${this._t("save")}</button></div></form>`;
+    return `<form class="editor" data-form="machine" data-machine="${m?.id || ""}">${lists}<div class="grid3"><label><span class="lbl small">${this._t("name")}</span><input name="name" value="${wsEsc(conf.name || m?.name || "")}" required></label><label><span class="lbl small">${this._t("kind")}</span><select name="kind" data-change="edit_kind">${kinds}</select></label><label><span class="lbl small">${this._t("brand")}</span><input name="brand" value="${wsEsc(conf.brand || m?.brand || "")}"></label><label><span class="lbl small">${this._t("model")}</span><input name="model" value="${wsEsc(conf.model || m?.model || "")}"></label><label><span class="lbl small">${this._t("drawing")}</span><select name="drawing">${drawings}</select></label><label><span class="lbl small">${this._t("power_threshold")}</span><input name="power_threshold" type="number" min="0" step="1" value="${wsEsc(conf.power_threshold || "")}"></label></div>${check("auto_off", this._t("auto_off_machine"))}${check("needs_extraction", this._t("needs_extraction"))}<h3>${this._t("entities")}</h3><div class="grid3">${roleFields}</div><div class="row end">${del}<span class="grow"></span><button class="btn" type="button" data-action="edit_machine" data-machine="">${this._t("cancel")}</button><button class="btn primary" type="button" data-action="save_machine">${this._t("save")}</button></div></form>`;
   }
 
   _do_edit_machine(el) {
@@ -76,12 +76,13 @@ export class WorkshopSettings {
   _change_edit_kind(el) {
     this._ui.editKind = el.value;
     const form = el.closest("form");
-    const values = Object.fromEntries(new FormData(form));
+    const fields = [...form.elements].filter((input) => input.name && input.name !== "kind");
+    const values = fields.map((input) => [input.name, input.type === "checkbox" ? "checked" : "value", input.type === "checkbox" ? input.checked : input.value]);
     this._render();
     const again = this.shadowRoot.querySelector('form[data-form="machine"]');
-    for (const [k, v] of Object.entries(values)) {
-      const input = again?.querySelector(`[name="${k}"]`);
-      if (input && input.type !== "checkbox" && k !== "kind") input.value = v;
+    for (const [name, property, value] of values) {
+      const input = again?.querySelector(`[name="${name}"]`);
+      if (input) input[property] = value;
     }
   }
 
@@ -103,20 +104,21 @@ export class WorkshopSettings {
     const fields = this._formFields(el);
     if (!fields) return;
     const { form, data } = fields;
-    const entities = {};
-    for (const [k, v] of Object.entries(data)) if (k.startsWith("role_")) entities[k.slice(5)] = v.trim() || null;
-    const settings = {
-      name: data.name.trim(),
-      kind: data.kind,
-      brand: data.brand || "",
-      model: data.model || "",
-      drawing: data.drawing || "",
-      auto_off: !!data.auto_off,
-      needs_extraction: !!data.needs_extraction,
-      entities,
-    };
-    if (data.power_threshold !== "") settings.power_threshold = Number(data.power_threshold);
-    if (await this._saveMachine(form.dataset.machine || null, settings)) {
+    // Only what was changed is saved: the rest keeps following the integration and the general settings.
+    const id = form.dataset.machine || null;
+    const machine = this._view.machines.find((m) => m.id === id);
+    const settings = {};
+    if (!id) settings.name = data.name.trim();
+    if (data.kind !== machine?.kind) settings.kind = data.kind;
+    const roles = {};
+    for (const input of form.elements) {
+      if (!input.name || input.name === "kind" || !wsEdited(input)) continue;
+      const value = input.type === "checkbox" ? input.checked : input.type === "number" ? Number(input.value) : input.value.trim();
+      if (input.name.startsWith("role_")) roles[input.name.slice(5)] = value || null;
+      else settings[input.name] = value;
+    }
+    if (Object.keys(roles).length) settings.entities = { ...this._view.machine_settings[id]?.entities, ...roles };
+    if (await this._saveMachine(id, settings)) {
       this._ui.editMachine = null;
       this._toast(this._t("saved"));
       this._render();
@@ -136,6 +138,12 @@ export class WorkshopSettings {
   async _do_save_settings(el) {
     const section = el.closest("section");
     const form = section.querySelector("form");
+    // An emptied number is not zero: the browser asks for it.
+    const empty = [...form.querySelectorAll('input[type="number"]')].find((input) => !input.value.trim());
+    if (empty) {
+      empty.reportValidity();
+      return;
+    }
     const out = {};
     for (const input of form.querySelectorAll("input, select")) {
       if (!input.name || input.name.startsWith("source_")) continue;

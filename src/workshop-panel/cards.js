@@ -97,6 +97,7 @@ export class WorkshopCards {
     if (m.humidity !== null) out.push(tile(this._t("humidity"), `${wsNum(m.humidity, loc)} %`));
     if (m.power_w !== null) out.push(tile(this._t("power"), `${wsNum(m.power_w, loc)} W`));
     if (m.job_cost !== null && m.job_cost !== undefined) out.push(tile(this._t("cost_estimate"), this._money(m.job_cost)));
+    if (m.job_cost_total !== null && m.job_cost_total !== undefined) out.push(tile(this._t("cost_expected"), this._money(m.job_cost_total)));
     return out.join("");
   }
 

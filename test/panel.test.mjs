@@ -345,3 +345,59 @@ test("the live camera stream starts only on request", () => {
   p._do_live({ dataset: { camera: "camera.p1s" } });
   assert.doesNotMatch(p._media(m), /<slot/);
 });
+
+test("deleting an upkeep task asks first", () => {
+  const { Panel } = load();
+  const el = new Panel();
+  el._view = mockView();
+  el.hass = mockHass("fr");
+  const sent = [];
+  el._ws = (msg) => {
+    sent.push(msg);
+    return Promise.resolve({});
+  };
+  el._do_task_delete({ dataset: { task: "t1" } });
+  assert.equal(sent.length, 0);
+  assert.match(el._confirm.text, /P1S · Graisser les tiges · Supprimer/);
+  el._do_confirm();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].op, "delete");
+  assert.equal(el._confirm, null);
+});
+
+test("a refused subscription is asked again", async () => {
+  const { Panel, ctx } = load();
+  const waits = [];
+  ctx.setTimeout = (run, ms) => waits.push({ run, ms });
+  const el = new Panel();
+  el.isConnected = true;
+  let asked = 0;
+  const hass = mockHass();
+  hass.connection.subscribeMessage = (show) => {
+    asked += 1;
+    if (asked < 3) return Promise.reject(new Error("not_loaded"));
+    show(mockView());
+    return Promise.resolve(() => {});
+  };
+  el.hass = hass;
+  await new Promise(setImmediate);
+  assert.equal(el._error, "not_loaded");
+  waits.at(-1).run();
+  await new Promise(setImmediate);
+  assert.deepEqual(waits.map((w) => w.ms), [3000, 6000]);
+  waits.at(-1).run();
+  await new Promise(setImmediate);
+  assert.equal(el._error, null);
+  assert.equal(asked, 3);
+});
+
+test("the cost so far and the expected cost are shown apart", () => {
+  const { Panel } = load();
+  const el = new Panel();
+  el._view = mockView();
+  el._view.machines[0].job_cost_total = 3.4;
+  el.hass = mockHass("fr");
+  const html = el._tiles(el._view.machines[0]);
+  assert.match(html, /Coût à ce stade/);
+  assert.match(html, /Coût prévu<\/div><strong>3,40/);
+});

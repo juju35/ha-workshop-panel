@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Final
 
 DOMAIN: Final = "workshop"
-VERSION: Final = "1.5.1"
+VERSION: Final = "1.5.2"
 PANEL_URL: Final = "workshop"
 PANEL_ICON: Final = "mdi:hammer-wrench"
 STORAGE_VERSION: Final = 1
@@ -159,9 +159,13 @@ ROLES: Final = (
     "running",
 )
 
+# 1 m of 1.75 mm filament: 2.405 cm³ of PLA at 1.24 g/cm³.
+GRAMS_PER_METRE: Final = 2.98
+
 # Longest gap counted between two evaluations (machine hours, energy from power): Home Assistant stopped
 # during a job does not add the time it was off.
 MAX_GAP_S: Final = 120
 # A machine offline in the middle of a job (Wi-Fi drop, integration reload) keeps its job this long.
 OFFLINE_GRACE_S: Final = 1800
+SAVE_INTERVAL_S: Final = 300  # longest time the hours and the energy of a job at work stay unsaved
 HISTORY_MAX: Final = 500  # jobs kept in the store

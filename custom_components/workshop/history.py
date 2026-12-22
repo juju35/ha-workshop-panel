@@ -25,6 +25,23 @@ def job_cost(job: dict[str, Any], options: dict[str, Any], kind: str, kg_price: 
     return round(material + energy + wear, 4)
 
 
+def expected_cost(
+    job: dict[str, Any], machine: dict[str, Any], options: dict[str, Any], kg_price: float | None = None
+) -> float | None:
+    """The cost of a job once finished, from the slicer's weight and the time left; None while it cannot be told."""
+    left, spent = machine.get("remaining_min"), job.get("duration_s") or 0
+    # Too early, the heating would weigh too much in the energy still to come.
+    if job.get("planned_g") is None or left is None or spent <= 0 or (machine.get("progress") or 0) < 5:
+        return None
+    total = spent + left * 60
+    whole = {
+        "duration_s": total,
+        "material_g": job["planned_g"],
+        "energy_kwh": (job.get("energy_kwh") or 0) * total / spent,
+    }
+    return job_cost(whole, options, machine["kind"], kg_price)
+
+
 class Tracker:
     """Opens a job when a machine starts, closes it when it ends; counts machine hours and energy."""
 
@@ -38,9 +55,14 @@ class Tracker:
         data.setdefault("last", {})
 
     def update(
-        self, machine: dict[str, Any], energy_kwh: float | None, weight: float | None, now: datetime
+        self,
+        machine: dict[str, Any],
+        energy_kwh: float | None,
+        weight: float | None,
+        now: datetime,
+        planned: bool = False,
     ) -> dict[str, Any] | None:
-        """Follow one machine; returns the job just closed, if any."""
+        """Follow one machine; returns the job just closed, if any. `planned`: `weight` is the whole job's."""
         mid, state = machine["id"], machine["state"]
         last = self.data["last"].get(mid)
         self.data["last"][mid] = {"state": state, "at": now.isoformat()}
@@ -75,8 +97,19 @@ class Tracker:
         if job is not None and active:
             if machine.get("job"):
                 job["name"] = machine["job"]
-            if weight is not None:
+            if weight is not None and planned:
+                job["planned_g"] = weight
+                # While it prepares, the progress may still be the previous job's.
+                # A cancelled job can fall back to 0 % just before its end is known: what was used stays used.
+                progress = machine.get("progress")
+                if state != k.STATE_PREPARING and progress is not None and (progress or not job.get("material_g")):
+                    job["material_g"] = round(weight * progress / 100, 2)
+                else:
+                    job.setdefault("material_g", 0.0)
+            elif weight is not None:
                 job["material_g"] = weight
+            if job.get("energy_start") is not None and energy_kwh is not None:
+                job["energy_kwh"] = max(0.0, energy_kwh - job["energy_start"])
             return None
         if job is not None and not active:
             return self._close(mid, job, state, machine, energy_kwh, weight, now)
@@ -108,6 +141,10 @@ class Tracker:
         if job.get("energy_start") is not None and energy_kwh is not None:
             job["energy_kwh"] = max(0.0, energy_kwh - job["energy_start"])
         job.pop("energy_start", None)
+        job.pop("told", None)
+        planned = job.pop("planned_g", None)
+        if planned is not None and job["result"] == "finished":
+            job["material_g"] = planned
         if weight is not None and job.get("material_g") is None:
             job["material_g"] = weight
         if job["duration_s"] < 60:  # a blip of the status, not a job
@@ -170,6 +207,10 @@ def new_task(
         "jobs_at": data["job_counts"].get(machine_id, 0),
         "log": [],
     }
+
+
+def has_interval(task: dict[str, Any]) -> bool:
+    return any((task.get(key) or 0) > 0 for key in ("every_hours", "every_jobs", "every_days"))
 
 
 def task_status(

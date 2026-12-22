@@ -20,6 +20,8 @@ from homeassistant.util import dt as dt_util
 from . import const as k
 from .history import (
     Tracker,
+    expected_cost,
+    has_interval,
     job_cost,
     last_days,
     mark_done,
@@ -30,13 +32,24 @@ from .history import (
     suggest_tasks,
     task_status,
 )
-from .machines import Machine, all_machines, machine_state, number, rack_heads, snapshot
+from .machines import (
+    Machine,
+    all_machines,
+    cooled_down,
+    energy_kwh,
+    machine_state,
+    material,
+    rack_heads,
+    says_nothing,
+    snapshot,
+)
 from .materials import TagIndex, kg_price, link_trays, loaded_units, low_stock, stock
 from .texts import notify_text
 
 _LOGGER = logging.getLogger(__name__)
 MAX_SENT_JOBS = 500
 LOW_STOCK_REPEAT = timedelta(days=7)
+PAUSE_ANSWER = timedelta(minutes=2)  # a pause this soon after the panel asked for it is the user's
 
 
 def options_of(entry: ConfigEntry) -> dict[str, Any]:
@@ -57,11 +70,30 @@ class WorkshopManager:
         self._unsubs: list[CALLBACK_TYPE] = []
         self._tracked: CALLBACK_TYPE | None = None
         self._rediscover = True
+        self._paused_here: dict[str, datetime] = {}  # paused from the panel: not worth a notification
+        self._save_due: float | None = None
         self._debounce = Debouncer(hass, _LOGGER, cooldown=1, immediate=False, function=self.async_refresh)
 
     @property
     def options(self) -> dict[str, Any]:
         return options_of(self.entry)
+
+    @callback
+    def _stored(self) -> dict[str, Any]:
+        self._save_due = None
+        return self.data
+
+    @callback
+    def _save_soon(self, delay: float = 5) -> None:
+        """Save within `delay` s, or when Home Assistant stops; an earlier save already planned is kept."""
+        now = self.hass.loop.time()
+        if self._save_due is not None and now < self._save_due <= now + delay:
+            return
+        self._save_due = now + delay
+        self.store.async_delay_save(self._stored, delay)
+
+    async def _save_now(self) -> None:
+        await self.store.async_save(self._stored())
 
     async def async_start(self) -> None:
         self.data = await self.store.async_load() or {}
@@ -83,7 +115,7 @@ class WorkshopManager:
         if self._tracked:
             self._tracked()
         self._debounce.async_cancel()
-        await self.store.async_save(self.data)
+        await self._save_now()
 
     @callback
     def _registry_changed(self, _: Event) -> None:
@@ -122,29 +154,30 @@ class WorkshopManager:
         changed = False
         for machine in self.machines:
             state = machine_state(self.hass, machine)
+            # No reading is not the end of a job: it goes on once the machine speaks again, as after a Wi-Fi drop.
+            if machine.id in self.data["open"] and state == k.STATE_IDLE and says_nothing(self.hass, machine):
+                state = k.STATE_OFFLINE
             view = snapshot(self.hass, machine, state)
             view["units"] = loaded_units(self.hass, machine) if "ams" in options[k.CONF_SOURCES] else []
-            energy = number(self.hass.states.get(machine.entities["energy"])) if "energy" in machine.entities else None
-            weight = number(self.hass.states.get(machine.entities["weight"])) if "weight" in machine.entities else None
+            energy = energy_kwh(self.hass.states.get(machine.entities.get("energy", "")))
+            weight = material(self.hass.states.get(machine.entities.get("weight", "")))
             open_before = machine.id in self.data["open"]
-            closed = self.tracker.update(view, energy, weight, now)
+            closed = self.tracker.update(view, energy, weight, now, machine.planned_weight)
             changed = changed or open_before != (machine.id in self.data["open"]) or closed is not None
             if closed is not None:
                 closed["cost"] = job_cost(closed, options, machine.kind, price_kg)
                 self.auto["ended"][machine.id] = now.isoformat()
                 await self._notify_job(machine, closed)
             job = self.data["open"].get(machine.id)
+            if job and await self._notify_trouble(machine, job, view, silent=not open_before):
+                changed = True
             view["job_started"] = job["start"] if job else None
-            view["job_cost"] = (
-                job_cost(
-                    {**job, "duration_s": (now - dt_util.parse_datetime(job["start"])).total_seconds()},
-                    options,
-                    machine.kind,
-                    price_kg,
-                )
-                if job
-                else None
-            )
+            so_far = job and {
+                **job,
+                "duration_s": (now - (dt_util.parse_datetime(job["start"]) or now)).total_seconds(),
+            }
+            view["job_cost"] = job_cost(so_far, options, machine.kind, price_kg) if so_far else None
+            view["job_cost_total"] = expected_cost(so_far, view, options, price_kg) if so_far else None
             view["hours"] = round(self.data["hours"].get(machine.id, 0) / 3600, 1)
             view["jobs_done"] = self.data["job_counts"].get(machine.id, 0)
             if not view["hidden"] and suggest_tasks(self.data, view, now):
@@ -156,7 +189,9 @@ class WorkshopManager:
         await self._notify_stock(stock_rows, options, now)
         self.view = self._build(views, stock_rows, options, now)
         if changed:
-            self.store.async_delay_save(lambda: self.data, 5)
+            self._save_soon()
+        elif self.data["open"]:  # the hours and the energy grow without any other change
+            self._save_soon(k.SAVE_INTERVAL_S)
         async_dispatcher_send(self.hass, k.SIGNAL_UPDATE)
 
     def _build(
@@ -245,7 +280,7 @@ class WorkshopManager:
                 if ended is not None and (view["state"] in k.ACTIVE_STATES or not enabled):
                     del auto["ended"][view["id"]]
                 continue
-            cool = view["nozzle"] is None or view["nozzle"] < float(options[k.CONF_AUTO_OFF_TEMP])
+            cool = cooled_down(self.hass, machine, float(options[k.CONF_AUTO_OFF_TEMP]))
             if now - ended >= timedelta(minutes=float(options[k.CONF_AUTO_OFF_DELAY])) and cool:
                 del auto["ended"][view["id"]]
                 if view["switch_on"]:
@@ -270,7 +305,7 @@ class WorkshopManager:
                     await self._call("switch", "turn_off", m.entities["switch"])
             auto["extractors_on"].clear()
         if repr(auto) != before:
-            self.store.async_delay_save(lambda: self.data, 5)
+            self._save_soon()
 
     async def _call(self, domain: str, service: str, entity_id: str) -> None:
         try:
@@ -310,8 +345,40 @@ class WorkshopManager:
             machine=machine.name,
             job=job.get("name") or "",
         )
-        data = {"image": f"/api/camera_proxy/{machine.entities['camera']}"} if "camera" in machine.entities else None
-        await self._notify(title, message, data)
+        await self._notify(title, message, self._picture(machine))
+
+    @staticmethod
+    def _picture(machine: Machine) -> dict[str, Any] | None:
+        camera = machine.entities.get("camera")
+        return {"image": f"/api/camera_proxy/{camera}"} if camera else None
+
+    async def _notify_trouble(
+        self, machine: Machine, job: dict[str, Any], view: dict[str, Any], silent: bool = False
+    ) -> bool:
+        """Tell once a pause or an error in the middle of a job; True when what was told changed.
+
+        `silent`: a job just seen, whose warnings were there before it.
+        """
+        state = view["state"]
+        if state not in k.ACTIVE_STATES:  # offline for a while: nothing new is known
+            return False
+        told: list[str] = job.get("told", [])
+        paused = state == k.STATE_PAUSED
+        now_told = [key for key, on in (("paused", paused), ("error", view["has_error"])) if on]
+        if now_told == told:
+            return False
+        job["told"] = now_told
+        asked = self._paused_here.pop(machine.id, None) if paused else None
+        by_hand = asked is not None and dt_util.utcnow() - asked < PAUSE_ANSWER
+        new = [key for key in now_told if key not in told]
+        # A pause often comes with its error: one notification for both.
+        if silent or not new or "paused" in told or not self.options[k.CONF_NOTIFY_ERROR]:
+            return True
+        if new == ["paused"] and by_hand:
+            return True
+        title, message = notify_text(self.hass.config.language, new[0], machine=machine.name, job=job.get("name") or "")
+        await self._notify(title, f"{message} {view['error']}" if view["error"] else message, self._picture(machine))
+        return True
 
     async def _notify_stock(self, rows: list[dict[str, Any]], options: dict[str, Any], now: datetime) -> None:
         if not options[k.CONF_NOTIFY_LOW_STOCK]:
@@ -334,7 +401,7 @@ class WorkshopManager:
                 self.hass.config.language, "low_stock", name=row["name"], grams=round(row["remaining_g"])
             )
             await self._notify(title, message)
-            self.store.async_delay_save(lambda: self.data, 5)
+            self._save_soon()
 
     # ── Actions from the panel ──
 
@@ -344,6 +411,8 @@ class WorkshopManager:
             raise KeyError(machine_id)
         ents = machine.entities
         if action in ("pause", "resume", "stop") and action in ents:
+            if action == "pause":
+                self._paused_here[machine_id] = dt_util.utcnow()
             await self.hass.services.async_call("button", "press", {"entity_id": ents[action]}, blocking=True)
         elif action == "light" and "light" in ents:
             await self.hass.services.async_call("light", "toggle", {"entity_id": ents["light"]}, blocking=True)
@@ -383,6 +452,8 @@ class WorkshopManager:
                 self.data,
                 now,
             )
+            if not has_interval(task):
+                raise ValueError("Expected an interval in hours, jobs or days")
             if ref:
                 if not hours or not isfinite(hours) or hours <= 0 or task["every_jobs"] or task["every_days"]:
                     raise ValueError("Expected a positive interval in hours")
@@ -402,10 +473,12 @@ class WorkshopManager:
             elif op == "update":
                 if task.get("head"):
                     raise ValueError("Head reminders require a new baseline")
-                for key in ("name", "every_hours", "every_jobs", "every_days"):
-                    if key in payload:
-                        task[key] = payload[key]
-        await self.store.async_save(self.data)
+                keys = ("name", "every_hours", "every_jobs", "every_days")
+                changes = {key: payload[key] for key in keys if key in payload}
+                if not has_interval({**task, **changes}):
+                    raise ValueError("Expected an interval in hours, jobs or days")
+                task.update(changes)
+        await self._save_now()
         await self.async_refresh()
 
     def diagnostics(self) -> dict[str, Any]:

@@ -110,7 +110,8 @@ export class WorkshopPanel extends HTMLElement {
     document.removeEventListener("visibilitychange", this._visibility);
     this._releaseStream();
     this._resize?.disconnect();
-    this._unsub?.then((unsub) => unsub()).catch(() => {});
+    clearTimeout(this._retry);
+    this._unsub?.then((unsub) => unsub?.()).catch(() => {});
     this._unsub = null;
   }
 
@@ -135,19 +136,27 @@ export class WorkshopPanel extends HTMLElement {
   }
 
   _subscribe() {
-    this._unsub = this._hass.connection
+    clearTimeout(this._retry);
+    const unsub = this._hass.connection
       .subscribeMessage(
         (view) => {
           this._view = view;
           this._error = null;
+          this._retries = 0;
           this._render(true);
         },
         { type: "workshop/subscribe" },
       )
       .catch(() => {
+        if (this._unsub !== unsub) return; // the panel was left meanwhile
+        this._unsub = null;
         this._error = "not_loaded";
         this._render();
+        // Home Assistant may still be starting: ask again after 3 s, then less and less often, up to a minute.
+        this._retries = (this._retries || 0) + 1;
+        if (this.isConnected) this._retry = setTimeout(() => this._subscribe(), Math.min(60000, 3000 * 2 ** (this._retries - 1)));
       });
+    this._unsub = unsub;
   }
 
   _ws(msg) {

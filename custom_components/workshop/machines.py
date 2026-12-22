@@ -16,6 +16,14 @@ from typing import Any
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util.unit_conversion import (
+    DistanceConverter,
+    EnergyConverter,
+    MassConverter,
+    PowerConverter,
+    TemperatureConverter,
+    VolumeConverter,
+)
 
 from . import const as k
 
@@ -148,6 +156,7 @@ class Machine:
     sub_devices: list[str] = field(default_factory=list)  # e.g. the AMS units of a Bambu Lab printer
     settings: dict[str, Any] = field(default_factory=dict)
     equipment: dict[str, str] = field(default_factory=dict)  # read-only sensors, not configurable actions
+    planned_weight: bool = False  # the weight is the slicer's for the whole job, not what was used so far
 
 
 def _bambu_sensors(machine: Machine, entries: Iterable[er.RegistryEntry]) -> None:
@@ -337,6 +346,10 @@ def all_machines(hass: HomeAssistant, overrides: Mapping[str, Mapping[str, Any]]
             machine = manual_machine(machine_id, conf)
             machine.settings = dict(conf)
             result.append(machine)
+    ent_reg = er.async_get(hass)
+    for machine in result:
+        entry = ent_reg.async_get(machine.entities.get("weight", ""))
+        machine.planned_weight = entry is not None and "print_weight" in _words(entry)
     order = {kind: i for i, kind in enumerate(k.KINDS)}
     return sorted(result, key=lambda m: (order.get(m.kind, 99), m.name.lower()))
 
@@ -351,6 +364,42 @@ def number(state: State | None) -> float | None:
         return float(state.state)
     except (TypeError, ValueError):
         return None
+
+
+def _converted(state: State | None, converter: Any, unit: str) -> float | None:
+    """A measure in `unit`; as it is when its own unit is missing or of another kind."""
+    value = number(state)
+    if value is None or state is None or not isfinite(value):
+        return None
+    own = state.attributes.get("unit_of_measurement")
+    return converter.convert(value, own, unit) if own in converter.VALID_UNITS else value
+
+
+def energy_kwh(state: State | None) -> float | None:
+    return _converted(state, EnergyConverter, "kWh")
+
+
+def power_w(state: State | None) -> float | None:
+    return _converted(state, PowerConverter, "W")
+
+
+def material(state: State | None) -> float | None:
+    """Material in grams (millilitres for resin). A length of filament (Klipper) is weighed as 1.75 mm PLA."""
+    unit = None if state is None else state.attributes.get("unit_of_measurement")
+    if unit in DistanceConverter.VALID_UNITS:
+        metres = _converted(state, DistanceConverter, "m")
+        return None if metres is None else metres * k.GRAMS_PER_METRE
+    if unit in VolumeConverter.VALID_UNITS:
+        return _converted(state, VolumeConverter, "mL")
+    return _converted(state, MassConverter, "g")
+
+
+def cooled_down(hass: HomeAssistant, machine: Machine, limit: float) -> bool:
+    """Every nozzle and the bed are under `limit` °C. One that says nothing may still be hot."""
+    ids = [machine.entities[role] for role in ("nozzle", "bed") if role in machine.entities]
+    ids += [eid for key, eid in machine.equipment.items() if key in ("left_nozzle_temp", "right_nozzle_temp")]
+    temps = [_converted(hass.states.get(eid), TemperatureConverter, "°C") for eid in ids]
+    return all(temp is not None and temp < limit for temp in temps)
 
 
 def rack_heads(hass: HomeAssistant, machine: Machine) -> list[dict[str, Any]]:
@@ -428,7 +477,7 @@ def machine_state(hass: HomeAssistant, machine: Machine) -> str:
         if running.state == "unavailable":
             return k.STATE_OFFLINE
         return k.STATE_RUNNING if running.state == "on" else k.STATE_IDLE
-    power = number(get(ents["power"])) if "power" in ents else None
+    power = power_w(get(ents["power"])) if "power" in ents else None
     if power is not None:
         threshold = float(machine.settings.get("power_threshold") or 20)
         return k.STATE_RUNNING if power >= threshold else k.STATE_IDLE
@@ -438,6 +487,15 @@ def machine_state(hass: HomeAssistant, machine: Machine) -> str:
     if status is not None or switch is not None:
         return k.STATE_IDLE
     return k.STATE_OFFLINE if not ents else k.STATE_IDLE
+
+
+def says_nothing(hass: HomeAssistant, machine: Machine) -> bool:
+    """The entity that tells the machine's activity has no reading (Home Assistant or the integration is starting)."""
+    role = next((r for r in ("status", "running", "power", "progress") if r in machine.entities), None)
+    if role is None:
+        return False
+    state = hass.states.get(machine.entities[role])
+    return state is None or state.state in ("unknown", "unavailable")
 
 
 def minutes(state: State | None) -> float | None:
@@ -503,7 +561,7 @@ def snapshot(hass: HomeAssistant, machine: Machine, state: str) -> dict[str, Any
         "chamber": val("chamber"),
         "temperature": val("temperature"),
         "humidity": val("humidity"),
-        "power_w": val("power"),
+        "power_w": power_w(get(ents["power"])) if "power" in ents else None,
         "light_on": None if light is None else light.state == "on",
         "switch_on": None if switch is None else switch.state == "on",
         "camera": ents.get("camera"),
