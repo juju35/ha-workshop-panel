@@ -4,6 +4,7 @@
 
 ### Features
 - Show a single machine's curves, latest jobs and upkeep in the Machines tab, instead of the card already shown in the Workshop tab.
+- Draw the camera, or the model's picture, much larger in a machine's card: about 60 % of its width on a computer.
 - Show the time left next to the end of a job.
 - Choose the notification service from the list of those of Home Assistant.
 - Split « Automations and display » in Settings into two sections.
