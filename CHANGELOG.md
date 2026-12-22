@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.1 - 2026-12-22
+
+### Fixes
+- Make the strip of figures at the top of the Workshop and Upkeep tabs more compact, on one line on a tablet.
+
 ## 1.7.0 - 2026-12-22
 
 ### Features
