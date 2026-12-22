@@ -418,12 +418,6 @@ export class WorkshopPanel extends HTMLElement {
     return this._t(`state_${m.state}`);
   }
 
-  // The label of an entity's role (a few roles reuse the label of what they show).
-  _roleLabel(role) {
-    const same = { pause: "pause", resume: "resume", stop: "stop", cover: "model", error: "state_error", end_time: "end", layer: "layers", total_layers: "layers", nozzle_target: "nozzle", bed_target: "bed" };
-    return this._t(same[role] || `role_${role}`);
-  }
-
   _money(value) {
     return wsMoney(value, this._locale, this._view?.currency);
   }

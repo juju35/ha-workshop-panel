@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.1 - 2026-12-22
+
+### Fixes
+- Remove the entity list from the machine details: it showed identifiers without their values. The main entities of a machine stay editable in Settings.
+
 ## 1.5.0 - 2026-12-22
 
 ### Features

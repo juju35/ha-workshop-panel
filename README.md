@@ -50,7 +50,7 @@ The workshop on its bench: a pegboard with its tools, a shelf of the spools load
 - **Loaded materials**: the units of a machine (AMS, AMS lite, CFS, ACE…) with their temperature, humidity, drying status and spools (colour, material, what is left, the one in use), and the spools running low.
 
 ### Machines tab
-The machines by kind on the left; on the right the chosen one in full, its commands, its integration, model, machine hours, jobs and the entity behind each role.
+The machines by kind on the left; on the right the chosen one in full, its commands, its integration, model, machine hours and jobs.
 
 ### Materials tab
 Every spool, loaded in a machine or in stock (Spoolman, Filament Manager), filtered by place (in the AMS or outside), source, empty spools, material, colour or a search, with what is left and where it is. A loaded Bambu spool is matched to its inventory row by its RFID tag (only when the match is unique), so it is counted once.

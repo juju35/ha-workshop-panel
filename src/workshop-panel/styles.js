@@ -140,7 +140,6 @@ main { max-width: 1240px; margin: 0 auto; padding: 20px; display: flex; flex-dir
 .loaded > .unit .uhead { grid-column: 1 / -1; }
 .loaded > .unit .num { width: auto; }
 .loaded h2 { margin: 0; }
-.erow code { min-width: 0; overflow-wrap: anywhere; }
 .slot.active { background: color-mix(in srgb, var(--ws-accent) 12%, transparent); box-shadow: inset 3px 0 0 var(--ws-accent); }
 .idx { width: 14px; } .sbar { width: 90px; } .num { width: 96px; text-align: right; }
 .inuse { font-size: 12px; color: var(--ws-accent); font-weight: 600; }
@@ -152,7 +151,6 @@ main { max-width: 1240px; margin: 0 auto; padding: 20px; display: flex; flex-dir
 .li.sel { background: color-mix(in srgb, var(--ws-accent) 12%, transparent); box-shadow: inset 3px 0 0 var(--ws-accent); }
 .erows { display: flex; flex-direction: column; }
 .erow { display: flex; gap: 12px; align-items: center; padding: 6px 0; border-top: 1px solid var(--ws-line); }
-.erow .lbl:first-child { width: 180px; }
 code { font-size: 12px; }
 .filters { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
 label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 160px; }
@@ -216,7 +214,7 @@ td { padding: 10px 8px; border-top: 1px solid var(--ws-line); } td.strong { font
 .editor { background: var(--ws-tile); border-radius: 10px; padding: 14px; margin: 4px 0 10px; display: flex; flex-direction: column; gap: 8px; }
 .backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: flex-start; justify-content: center; padding-top: 120px; z-index: 10; }
 .dialog { background: var(--ws-card); border-radius: 10px; padding: 18px 20px; width: min(420px, 92vw); box-shadow: 0 20px 50px rgba(0,0,0,.35); }
-.entity-list summary, .dryer summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+.dryer summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
 .dryer { font-size: 13px; padding: 0 10px; }
 .dryer input[type=number] { width: 70px; }
 .dryer input[type=checkbox] { width: auto; }
@@ -280,7 +278,7 @@ td { padding: 10px 8px; border-top: 1px solid var(--ws-line); } td.strong { font
   .compact .ctitle { display: none; }
   .bar-content { padding: 0 12px; gap: 10px; } .tabs { gap: 18px; padding: 0 12px; } .compact { padding: 0 12px; gap: 8px; }
   .kpi { flex: 1 1 40%; flex-direction: column; gap: 4px; }
-  .pills { gap: 4px; } .pill-tab { width: 34px; height: 34px; } main { padding: 12px; } .erow .lbl:first-child { width: 120px; }
+  .pills { gap: 4px; } .pill-tab { width: 34px; height: 34px; } main { padding: 12px; }
   .grid2 { grid-template-columns: 1fr; } .cols { grid-template-columns: 1fr; }
 }
 `;
