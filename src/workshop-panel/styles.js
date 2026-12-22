@@ -151,7 +151,6 @@ main { max-width: 1240px; margin: 0 auto; padding: 20px; display: flex; flex-dir
 .li.sel { background: color-mix(in srgb, var(--ws-accent) 12%, transparent); box-shadow: inset 3px 0 0 var(--ws-accent); }
 .erows { display: flex; flex-direction: column; }
 .erow { display: flex; gap: 12px; align-items: center; padding: 6px 0; border-top: 1px solid var(--ws-line); }
-code { font-size: 12px; }
 .filters { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
 label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 160px; }
 label.inline { flex: none; flex-direction: row; align-items: center; gap: 6px; }
