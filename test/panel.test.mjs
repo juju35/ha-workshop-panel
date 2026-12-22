@@ -401,3 +401,11 @@ test("the cost so far and the expected cost are shown apart", () => {
   assert.match(html, /Coût à ce stade/);
   assert.match(html, /Coût prévu<\/div><strong>3,40/);
 });
+
+test("a spool's color is escaped in the header", () => {
+  const el = new Panel();
+  el.hass = mockHass("en");
+  el._view = mockView();
+  el._view.machines[0].units[0].slots[0].color = "a&b";
+  assert.match(el._topContent(), /fill="a&amp;b"/);
+});

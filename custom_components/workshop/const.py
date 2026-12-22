@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Final
 
 DOMAIN: Final = "workshop"
-VERSION: Final = "1.5.2"
+VERSION: Final = "1.5.3"
 PANEL_URL: Final = "workshop"
 PANEL_ICON: Final = "mdi:hammer-wrench"
 STORAGE_VERSION: Final = 1

@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.workshop.machines import all_machines
-from custom_components.workshop.materials import kg_price, link_trays, loaded_units, low_stock, stock
+from custom_components.workshop.materials import _color, kg_price, link_trays, loaded_units, low_stock, stock
 
 
 async def test_ams_units(hass: HomeAssistant) -> None:
@@ -171,3 +172,17 @@ async def test_a_spool_listed_by_two_sources_counts_once(hass: HomeAssistant) ->
     rows = stock(hass, ["filament_manager"], tags)
     assert len(rows) == 1
     assert tags == {"EE55": 0}
+
+
+@pytest.mark.parametrize(
+    ("value", "color"),
+    [
+        ("16A34AFF", "#16A34A"),
+        ("#fff", "#fff"),
+        ("teal", "teal"),
+        ("rgb(1,2,3)", "rgb(1,2,3)"),
+        ("no color", None),
+    ],
+)
+def test_only_colors_are_kept(value: str, color: str | None) -> None:
+    assert _color(value) == color

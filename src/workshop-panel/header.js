@@ -4,6 +4,7 @@
 import { WS_ACTIVE, WS_TONE } from "./constants.js";
 import { drawingKey, drawingSvg } from "./drawings.js";
 import { DRAWINGS } from "./drawings-data.js";
+import { wsEsc } from "./format.js";
 
 const WS_LED = { ok: "#34d399", warn: "#fbbf24", info: "#60a5fa", bad: "#f87171", idle: "#94a3b8" };
 const WS_HEIGHT = { printer: 56, resin: 52, laser: 44, cnc: 54, dryer: 44, extractor: 44 };
@@ -39,7 +40,7 @@ export const wsHeaderScene = (machines, night, width = 1280, { tall = false, sid
   const colors = wsSpoolColors(machines);
   const shelfX = x - colors.length * 18 - 10;
   const shelf = small ? "" : `<rect x="${shelfX - 12}" y="22" width="${colors.length * 18 + 20}" height="4" rx="2" fill="#8a6a4c"/>${colors
-    .map((c, i) => `<g transform="translate(${shelfX + i * 18} 14)"><circle r="8" fill="${c}"/><circle r="5.5" fill="none" stroke="rgba(255,255,255,.28)"/><circle r="2.6" fill="#d9e2e4"/><circle r="1.4" fill="#364555"/><path d="M-5 -3Q-3 -6 1 -6" stroke="#fff" stroke-width="1.3" opacity=".56" fill="none"/></g>`)
+    .map((c, i) => `<g transform="translate(${shelfX + i * 18} 14)"><circle r="8" fill="${wsEsc(c)}"/><circle r="5.5" fill="none" stroke="rgba(255,255,255,.28)"/><circle r="2.6" fill="#d9e2e4"/><circle r="1.4" fill="#364555"/><path d="M-5 -3Q-3 -6 1 -6" stroke="#fff" stroke-width="1.3" opacity=".56" fill="none"/></g>`)
     .join("")}<g stroke="#5f8a92" stroke-width="2" fill="none" stroke-linecap="round" transform="translate(${shelfX - 60} 0)"><path d="M10 8v18M6 26h8"/><path d="M28 8l-4 16M32 8l4 16"/><path d="M10 9v8M24 24l2 -7m10 7 -2 -7" stroke="#f59b43" stroke-width="3.6"/><path d="M27 6l6 7m0 -7 -6 7" stroke="#bacad0"/><circle cx="30" cy="10" r="1.4" fill="#fff"/></g>`;
   const pegFrom = small ? W * 0.45 : shelfX - 90;
   return `<svg class="scene" aria-hidden="true" width="100%" height="${tall ? 63 : 90}" viewBox="0 0 ${W} 90" preserveAspectRatio="xMaxYMax slice">

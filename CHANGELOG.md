@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.3 - 2026-12-22
+
+### Fixes
+- Security: validate the spool colors given by the machines' integrations. Updating is recommended.
+
 ## 1.5.2 - 2026-12-22
 
 ### Fixes

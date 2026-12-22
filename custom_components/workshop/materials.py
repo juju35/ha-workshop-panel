@@ -34,7 +34,8 @@ def _color(value: Any) -> str | None:
     text = str(value).strip()
     if not text.startswith("#") and len(text) in (6, 8) and all(c in "0123456789abcdefABCDEF" for c in text):
         text = f"#{text}"
-    return text[:7] if text.startswith("#") and len(text) >= 7 else text
+    text = text[:7] if text.startswith("#") and len(text) >= 7 else text
+    return text if re.fullmatch(r"#[0-9a-fA-F]{3,6}|[a-zA-Z]+|(rgb|hsl)a?\([\d\s.,%/]+\)", text) else None
 
 
 def _pct(value: Any) -> float | None:
