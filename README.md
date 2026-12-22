@@ -45,7 +45,7 @@ The workshop on its bench: a pegboard with its tools, a shelf of the spools load
 - Key numbers: machines, running, spools, low stock.
 - Alerts: a machine in error or failed, an upkeep task overdue — one click opens it.
 - **The bench**: every machine as a tile grouped by kind (3D printing, resin, laser, CNC, dryer, extraction), filtered by kind; pick one to show it in full.
-- **Running**: the machines at work sorted by the nearest end — the first in full (camera or drawing, job, progress, end and time left, layers, temperatures, power, cost so far and expected cost, pause / resume / stop, light, plug), the others as compact rows. The camera shows a snapshot refreshed every 10 seconds; **Live** starts the stream on demand. A Bambu Lab H2C/H2D shows both nozzles (temperature, diameter, filament) and its Hotend Rack heads.
+- **Running**: the machines at work sorted by the nearest end — the first in full (camera or drawing, job, progress, end and time left, layers, temperatures, power, cost so far and expected cost, pause / resume / stop, light, plug), the others as compact rows. The camera takes about 60 % of the card on a computer, its whole width on a phone, and shows a snapshot refreshed every 10 seconds; **Live** starts the stream on demand. A Bambu Lab H2C/H2D shows both nozzles (temperature, diameter, filament) and its Hotend Rack heads.
 - **Today**: a timeline per machine of the jobs done, failed and running, with the « now » line; a phone opens it at the current time.
 - **Loaded materials**: the units of a machine (AMS, AMS lite, CFS, ACE…) with their temperature, humidity, drying status and spools (colour, material, what is left, the one in use), and the spools running low.
 

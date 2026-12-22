@@ -22,7 +22,7 @@ export class WorkshopCards {
         : "";
     const toggle = seg || liveBtn ? `<div class="seg">${seg}${liveBtn}</div>` : "";
     const fallback = src
-      ? `<img class="cam" alt="${wsEsc(m.name)}" src="${wsEsc(`${src}${src.includes("?") ? "&" : "?"}t=${Math.floor(Date.now() / 10000)}`)}">`
+      ? `<img class="cam ${which}" alt="${wsEsc(m.name)}" src="${wsEsc(`${src}${src.includes("?") ? "&" : "?"}t=${Math.floor(Date.now() / 10000)}`)}">`
       : `<div class="art">${drawingSvg(m, 'width="70%" height="80%"', WS_ACTIVE.includes(m.state))}</div>`;
     const inner = live ? `<slot name="stream" data-camera="${wsEsc(m.camera)}">${this._stream && this._streamId === m.camera ? "" : fallback}</slot>` : fallback;
     return `<div class="media">${inner}${toggle}</div>`;
@@ -170,7 +170,8 @@ export class WorkshopCards {
         ? `<div class="progress"><span class="lbl">${this._t("progress")}</span><div class="bar big"><div style="width:${p}%"></div></div><strong>${wsNum(p, this._locale)} %</strong></div>`
         : "";
     const sub = [m.brand, m.model].filter((part) => part && part !== m.name).join(" ");
-    return `<article class="full">${this._media(m)}<div class="full-body"><div class="row wrap"><strong class="mname">${wsEsc(m.name)}</strong><span class="lbl">${wsEsc(sub)}</span>${this._pill(m)}<span class="grow"></span>${this._actions(m)}</div>${
+    const pictured = this._hass.states[m.camera] || this._hass.states[m.cover]; // a real picture is drawn larger than a drawing
+    return `<article class="full${pictured ? " pictured" : ""}">${this._media(m)}<div class="full-body"><div class="row wrap"><strong class="mname">${wsEsc(m.name)}</strong><span class="lbl">${wsEsc(sub)}</span>${this._pill(m)}<span class="grow"></span>${this._actions(m)}</div>${
       m.job && (WS_ACTIVE.includes(m.state) || m.has_error) ? `<div class="job">${wsEsc(m.job)}</div>` : ""
     }${this._errorLine(m)}${bar}${this._tools(m)}<div class="tiles">${this._tiles(m)}</div></div>${this._rack(m)}</article>`;
   }
