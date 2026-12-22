@@ -19,6 +19,13 @@ export class WorkshopSettings {
       `<label class="trow"><span class="grow"><strong>${label}</strong>${help ? `<span class="lbl">${help}</span>` : ""}</span><input type="checkbox" class="switch" name="${key}" ${o[key] ? "checked" : ""}></label>`;
     const field = (key, label, type = "number", step = "any") =>
       `<label><span class="lbl small">${label}</span><input name="${key}" type="${type}" step="${step}" ${type === "number" ? 'min="0" required' : ""} value="${wsEsc(o[key])}"></label>`;
+    // The notify actions of Home Assistant; the saved one stays in the list while its phone is away. send_message asks for
+    // an entity, which the workshop does not send.
+    const notifiers = Object.keys(this._hass.services?.notify || {}).filter((s) => s !== "send_message").map((s) => `notify.${s}`).sort();
+    const saved = o.notify && !o.notify.includes(".") ? `notify.${o.notify}` : o.notify || "";
+    const notify = ["", ...new Set([...(saved ? [saved] : []), ...notifiers])]
+      .map((s) => `<option value="${wsEsc(s)}" ${s === saved ? "selected" : ""}>${wsEsc(s || this._t("notify_none"))}</option>`)
+      .join("");
     const sources = ["ams", "spoolman", "filament_manager"]
       .map((s) => `<label class="trow"><span class="grow"><strong>${this._t(`source_${s}`)}</strong></span><input type="checkbox" class="switch" name="source_${s}" ${o.sources.includes(s) ? "checked" : ""}></label>`)
       .join("");
@@ -29,8 +36,9 @@ export class WorkshopSettings {
       <div class="cols">
         <section class="card"><h2>${this._t("sources_section")}</h2><form data-form="sources">${sources}${save("sources")}</form></section>
         <section class="card"><h2>${this._t("costs_section")}</h2><form data-form="costs" class="grid2">${field("electricity_price", this._t("electricity_price"))}${field("filament_price", this._t("filament_price"))}${field("resin_price", this._t("resin_price"))}${field("wear_price", this._t("wear_price"))}</form><p class="lbl">${this._t("costs_help")}</p>${save("costs")}</section>
-        <section class="card"><h2>${this._t("notify_section")}</h2><form data-form="notify"><label><span class="lbl small">${this._t("notify_service")}</span><input name="notify" value="${wsEsc(o.notify)}" placeholder="notify.mobile_app_phone"></label><span class="lbl small">${this._t("notify_service_help")}</span>${toggle("notify_end", this._t("notify_end"))}${toggle("notify_error", this._t("notify_error"))}${toggle("notify_low_stock", this._t("notify_low_stock"))}${field("low_stock_grams", this._t("low_stock_grams"), "number", "1")}${save("notify")}</form></section>
-        <section class="card"><h2>${this._t("automations_section")}</h2><form data-form="auto">${toggle("auto_off", this._t("auto_off"))}<div class="grid2">${field("auto_off_temp", this._t("auto_off_temp"), "number", "1")}${field("auto_off_delay", this._t("auto_off_delay"), "number", "1")}</div>${toggle("extractor_follow", this._t("extractor_follow"))}${field("extractor_delay", this._t("extractor_delay"), "number", "1")}<label><span class="lbl small">${this._t("hide_header")}</span><select name="hide_header">${hide}</select></label><label><span class="lbl small">${this._t("phone_header")}</span><select name="phone_header">${size}</select></label>${toggle("badge", this._t("badge"))}${save("auto")}</form></section>
+        <section class="card"><h2>${this._t("notify_section")}</h2><form data-form="notify"><label><span class="lbl small">${this._t("notify_service")}</span><select name="notify">${notify}</select></label><span class="lbl small">${this._t("notify_service_help")}</span>${toggle("notify_end", this._t("notify_end"))}${toggle("notify_error", this._t("notify_error"))}${toggle("notify_low_stock", this._t("notify_low_stock"))}${field("low_stock_grams", this._t("low_stock_grams"), "number", "1")}${save("notify")}</form></section>
+        <section class="card"><h2>${this._t("automations_section")}</h2><form data-form="auto">${toggle("auto_off", this._t("auto_off"))}<div class="grid2">${field("auto_off_temp", this._t("auto_off_temp"), "number", "1")}${field("auto_off_delay", this._t("auto_off_delay"), "number", "1")}</div>${toggle("extractor_follow", this._t("extractor_follow"))}${field("extractor_delay", this._t("extractor_delay"), "number", "1")}${save("auto")}</form></section>
+        <section class="card"><h2>${this._t("display_section")}</h2><form data-form="display" class="stack"><label><span class="lbl small">${this._t("hide_header")}</span><select name="hide_header">${hide}</select></label><label><span class="lbl small">${this._t("phone_header")}</span><select name="phone_header">${size}</select></label>${toggle("badge", this._t("badge"))}${save("display")}</form></section>
       </div>`;
   }
 
@@ -39,7 +47,7 @@ export class WorkshopSettings {
     const editing = this._ui.editMachine;
     const rows = machines
       .map((m) => {
-        const sub = m.manual ? this._t("manual") : `${m.integration}${m.model ? ` · ${m.model}` : ""}`;
+        const sub = [this._integration(m), m.manual ? "" : m.model].filter(Boolean).join(" · ");
         const row = `<div class="mrow">${drawingSvg(m, 'width="52" height="44"')}<span class="grow"><strong>${wsEsc(m.name)}</strong><span class="lbl">${this._t(`kind_${m.kind}`)} · ${wsEsc(sub)}</span></span><span class="lbl small">${Object.keys(m.entities).length} ${this._t("entities").toLowerCase()}</span><label class="inline"><span class="lbl small">${this._t("shown")}</span><input type="checkbox" class="switch" data-change="shown" data-machine="${m.id}" ${m.hidden ? "" : "checked"}></label><button class="btn small" data-action="edit_machine" data-machine="${m.id}">${this._t("edit")}</button></div>`;
         return editing === m.id ? row + this._machineEditor(m) : row;
       })

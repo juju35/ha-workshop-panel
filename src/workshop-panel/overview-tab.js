@@ -106,7 +106,7 @@ export class WorkshopOverview {
       })
       .join("");
     const pills = `<span class="pill info">${this._t("n_done", { n: stats.finished })}</span>${stats.failed ? `<span class="pill bad">${this._t("n_failed", { n: stats.failed })}</span>` : ""}`;
-    const body = `<div class="scrollx"><div class="timeline"><div class="hours">${hours.join("")}</div><div class="lanes">${rows}<div class="nowline" style="left:calc(140px + (100% - 140px) * ${pos(Date.parse(v.now)) / 100})"></div></div></div></div>`;
+    const body = `<div class="scrollx today-area"><div class="timeline"><div class="hours">${hours.join("")}</div><div class="lanes">${rows}<div class="nowline" style="left:calc(var(--ws-lane) + (100% - var(--ws-lane)) * ${pos(Date.parse(v.now)) / 100})"></div></div></div></div>`;
     return `<section class="card"><div class="row wrap"><h2 class="grow">${this._t("today")}</h2>${pills}</div>${body}</section>`;
   }
 

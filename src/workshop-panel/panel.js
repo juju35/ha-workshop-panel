@@ -1,7 +1,7 @@
 // ── The panel ──
 // Lifecycle, the subscription to the integration, the top bar and the tabs; each tab draws its own content
 // (overview-tab.js, machines-tab.js…), copied onto this class by register.js.
-import { WS_ACTIVE, WS_TABS, WS_TONE } from "./constants.js";
+import { WS_ACTIVE, WS_INTEGRATIONS, WS_TABS, WS_TONE } from "./constants.js";
 import { wsDuration, wsEdited, wsEsc, wsIcon, wsMoney, wsNum } from "./format.js";
 import { wsHeaderScene } from "./header.js";
 import { WORKSHOP_PHONE_CSS } from "./phone.js";
@@ -79,6 +79,8 @@ export class WorkshopPanel extends HTMLElement {
         this._addReminder(e.target);
       }
     });
+    // The browser closes the dialog on Escape (« close » does not bubble, hence the capture).
+    this.shadowRoot.addEventListener("close", () => this._closeDialog(), true);
     this.addEventListener("scroll", () => this._onScroll(), { passive: true });
   }
 
@@ -126,13 +128,15 @@ export class WorkshopPanel extends HTMLElement {
       if (w !== this._width && this._hass) {
         this._width = w;
         this._renderTop();
+        this._showActiveTab();
+        this._showNow();
       }
     });
     this._resize.observe(this);
   }
 
   _t(key, values) {
-    return wsText(this._strings || {}, key, values);
+    return wsText(this._strings || {}, key, values, this._locale);
   }
 
   _subscribe() {
@@ -193,13 +197,17 @@ export class WorkshopPanel extends HTMLElement {
     }
     const scroll = this.scrollTop;
     const main = root.querySelector(`main.tab-${this._tab}`);
-    if (main && (fromData || this._tab !== "settings") && !!this._confirm === !!root.querySelector(".backdrop")) {
+    if (main && (fromData || this._tab !== "settings")) {
       this._renderTop();
       this._updateContent(main, this._body());
+      this._syncDialog(main);
     } else {
       root.innerHTML = `<style>${WS_STYLES}${WORKSHOP_PHONE_CSS}</style>${this._top()}<main class="tab-${this._tab}">${this._body()}</main>${this._dialog()}`;
+      root.querySelector("dialog")?.showModal();
       this._afterRender();
+      this._showActiveTab();
     }
+    this._showNow();
     this.scrollTop = scroll;
     this._syncStream();
   }
@@ -296,6 +304,23 @@ export class WorkshopPanel extends HTMLElement {
     }
   }
 
+  // On a phone the tabs are wider than the screen: the active one is brought to the middle.
+  _showActiveTab() {
+    const tabs = this.shadowRoot.querySelector(".tabs");
+    const active = tabs?.querySelector(".active");
+    if (!active) return;
+    const [bar, tab] = [tabs.getBoundingClientRect(), active.getBoundingClientRect()];
+    tabs.scrollLeft += tab.left + tab.width / 2 - (bar.left + bar.width / 2);
+  }
+
+  // The timeline, wider than a phone, opens on the present, the last hours before it; then it stays where it is put.
+  _showNow() {
+    const area = this.shadowRoot.querySelector(".today-area");
+    if (!area || area.placed || area.scrollWidth <= area.clientWidth) return;
+    area.placed = true;
+    area.scrollLeft += area.querySelector(".nowline").getBoundingClientRect().left - area.getBoundingClientRect().left - area.clientWidth * 0.75;
+  }
+
   _onScroll() {
     const folded = this.scrollTop > 60;
     if (folded === this._folded) return;
@@ -326,7 +351,7 @@ export class WorkshopPanel extends HTMLElement {
     }
     const el = e.target.closest("[data-action]");
     if (!el) {
-      if (this._confirm && e.target.closest(".backdrop") && !e.target.closest(".dialog")) this._closeDialog();
+      if (e.target.localName === "dialog") this._closeDialog(); // beside its content: the backdrop
       return;
     }
     const { action } = el.dataset;
@@ -400,7 +425,19 @@ export class WorkshopPanel extends HTMLElement {
 
   _dialog() {
     if (!this._confirm) return "";
-    return `<div class="backdrop"><div class="dialog" role="dialog" aria-modal="true"><p>${wsEsc(this._confirm.text)}</p><div class="row end"><button class="btn" data-action="cancel">${this._t("cancel")}</button><button class="btn danger" data-action="confirm">${this._t("confirm")}</button></div></div></div>`;
+    return `<dialog aria-labelledby="ws-question"><div class="dialog"><p id="ws-question">${wsEsc(this._confirm.text)}</p><div class="row end"><button class="btn" data-action="cancel" autofocus>${this._t("cancel")}</button><button class="btn danger" data-action="confirm">${this._t("confirm")}</button></div></div></dialog>`;
+  }
+
+  // A modal <dialog>: the browser keeps the keyboard inside, then gives the focus back to the button that opened it.
+  _syncDialog(main) {
+    const dialog = this.shadowRoot.querySelector("dialog");
+    if (!this._confirm) {
+      dialog?.close();
+      dialog?.remove();
+    } else if (!dialog) {
+      main.insertAdjacentHTML("afterend", this._dialog());
+      main.nextElementSibling.showModal();
+    }
   }
 
   // The fields of the form holding `el`, or null (and the name field focused) when the name is empty.
@@ -425,6 +462,10 @@ export class WorkshopPanel extends HTMLElement {
   _stateLabel(m) {
     if (WS_ACTIVE.includes(m.state) && m.progress !== null && m.progress !== undefined) return `${this._t(`state_${m.state}`)} · ${wsNum(m.progress, this._locale)} %`;
     return this._t(`state_${m.state}`);
+  }
+
+  _integration(m) {
+    return m.manual ? this._t("manual") : WS_INTEGRATIONS[m.integration] || m.integration;
   }
 
   _money(value) {

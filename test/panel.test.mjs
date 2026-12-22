@@ -401,3 +401,53 @@ test("the cost so far and the expected cost are shown apart", () => {
   assert.match(html, /Coût à ce stade/);
   assert.match(html, /Coût prévu<\/div><strong>3,40/);
 });
+
+test("a single machine: its curves, latest jobs and upkeep instead of the Workshop tab's card", () => {
+  const el = new Panel();
+  el._view = mockView();
+  const [job] = el._view.jobs;
+  el._view.jobs = [...Array.from({ length: 7 }, (_, i) => ({ ...job, name: `Part ${i}` })), { ...job, machine: "m2", name: "Other" }];
+  el.hass = mockHass("fr");
+  assert.match(el._machinesTab(), /<article class="full">/);
+  el._view.machines.length = 1;
+  const html = el._machinesTab();
+  assert.doesNotMatch(html, /<article class="full">|Other|col_machine/);
+  for (const text of ["Dernières 24 h", "Derniers travaux", "Part 4", "Graisser les tiges", ">Bambu Lab<"]) assert.ok(html.includes(text), text);
+  assert.ok(!html.includes("Part 5"), "the five latest only");
+});
+
+test("the time left follows the end of the job", () => {
+  const el = new Panel();
+  el._view = mockView();
+  el.hass = mockHass("fr");
+  const m = el._view.machines[0];
+  assert.match(el._endTile(m), /\d\d:\d\d <span class="left">· encore 1 h 15</);
+  m.remaining_min = 0;
+  assert.doesNotMatch(el._endTile(m), /encore/);
+  m.remaining_min = null;
+  assert.match(el._endTile(m), /<strong>—</);
+});
+
+test("a count takes the singular of its language", () => {
+  const el = new Panel();
+  const text = (language, key, values) => {
+    el.hass = mockHass(language);
+    return el._t(key, values);
+  };
+  assert.equal(text("fr", "n_failed", { n: 1 }), "1 échec");
+  assert.equal(text("fr", "n_failed", { n: 2 }), "2 échecs");
+  assert.equal(text("en", "n_alerts", { n: 0 }), "0 alerts");
+  assert.equal(text("ru", "left_days", { n: 21 }), "через 21 день");
+  assert.equal(text("en", "left_jobs", { n: "1,001", count: 1001 }), "in 1,001 jobs");
+});
+
+test("the notification service is chosen from a list that keeps the saved one", () => {
+  const el = new Panel();
+  el._view = mockView();
+  el.hass = { ...mockHass("en"), services: { notify: { mobile_app_phone: {}, send_message: {} } } };
+  assert.match(el._settingsTab(), /<option value="" selected>No notification/);
+  assert.match(el._settingsTab(), /<option value="notify.mobile_app_phone" >/);
+  assert.doesNotMatch(el._settingsTab(), /send_message/);
+  el._view.options.notify = "mobile_app_away"; // saved without its domain, its phone away
+  assert.match(el._settingsTab(), /<option value="notify.mobile_app_away" selected>/);
+});
