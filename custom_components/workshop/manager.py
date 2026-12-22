@@ -280,6 +280,10 @@ class WorkshopManager:
                 if ended is not None and (view["state"] in k.ACTIVE_STATES or not enabled):
                     del auto["ended"][view["id"]]
                 continue
+            if self.hass.states.is_state(machine.entities["switch"], "off"):
+                # Cut by hand meanwhile: nothing left to do, or the plug would go off at its next start.
+                del auto["ended"][view["id"]]
+                continue
             cool = cooled_down(self.hass, machine, float(options[k.CONF_AUTO_OFF_TEMP]))
             if now - ended >= timedelta(minutes=float(options[k.CONF_AUTO_OFF_DELAY])) and cool:
                 del auto["ended"][view["id"]]

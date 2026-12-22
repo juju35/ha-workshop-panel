@@ -241,3 +241,26 @@ async def test_a_task_needs_an_interval(hass: HomeAssistant) -> None:
         await manager.async_task("update", {"id": task["id"], "every_days": None})
     assert task["every_days"] == 30
     await _finish(hass, entry)
+
+
+async def test_a_plug_cut_by_hand_is_left_alone_afterwards(hass: HomeAssistant, freezer) -> None:
+    """Cut while still warm, the printer gives no reading: its next start must not turn the plug off."""
+    off = async_mock_service(hass, "switch", "turn_off")
+    hass.states.async_set("sensor.nozzle", "120")
+    hass.states.async_set("sensor.bed", "60")
+    entry = await _setup(hass, "finished", **{k.CONF_AUTO_OFF: True})
+    manager = entry.runtime_data
+    manager.auto["ended"]["manual_a"] = dt_util.utcnow().isoformat()
+    await manager.async_refresh()
+    hass.states.async_set("switch.plug", "off")
+    for sensor in ("status", "nozzle", "bed"):
+        hass.states.async_set(f"sensor.{sensor}", "unavailable")
+    await manager.async_refresh()
+    freezer.tick(timedelta(hours=14))
+    hass.states.async_set("switch.plug", "on")
+    hass.states.async_set("sensor.status", "idle")
+    hass.states.async_set("sensor.nozzle", "20")
+    hass.states.async_set("sensor.bed", "20")
+    await manager.async_refresh()
+    assert off == []
+    await _finish(hass, entry)
