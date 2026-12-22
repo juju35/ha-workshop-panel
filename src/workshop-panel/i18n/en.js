@@ -212,5 +212,8 @@ export default {
   hide_header: "Illustrated top bar",
   hide_header_off: "Shown",
   hide_header_everyone: "Hidden",
+  phone_header: "Header on phones",
+  phone_normal: "Normal",
+  phone_tall: "Tall",
   badge: "Badge in the sidebar",
 };

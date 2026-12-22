@@ -62,7 +62,7 @@ Totals of today, the last 24 hours, 7 days, 30 days or this month (jobs, success
 Upkeep tasks per machine, due after hours of use, a number of jobs or days: how far each is, overdue / soon / up to date, marked done in one click. A new machine gets the usual tasks of its kind (lubricate the rails, clean the plate, replace the FEP film, clean the laser lens, check the spindle brushes, replace the carbon filter…); add your own. On a Bambu Lab H2C, a nozzle check can follow each Hotend Rack head's own hours, even when it moves between slots, and filter, cutter and AMS desiccant reminders are one click away.
 
 ### Settings tab
-The machines found (shown or hidden, renamed, another kind, brand, model or drawing, the entity of a role), machines added from their entities, the material sources, the prices, the notifications, the automations and the display options.
+The machines found (shown or hidden, renamed, another kind, brand, model or drawing, the entity of a role), machines added from their entities, the material sources, the prices, the notifications, the automations and the display options (**Header on phones**: Normal, or Tall, 118 px with the machines under the title).
 
 ### Sidebar badge
 The sidebar item shows the number of alerts (red), else of machines running.
@@ -160,6 +160,7 @@ The diagnostics list the machines found (kind, integration, model, the roles fou
 | <img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/screenshots/upkeep.png" alt="Upkeep" width="400"> | <img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/screenshots/upkeep-dark.png" alt="Upkeep, dark" width="400"> |
 | <img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/screenshots/settings.png" alt="Settings" width="400"> | <img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/screenshots/settings-dark.png" alt="Settings, dark" width="400"> |
 | <img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/screenshots/phone.png" alt="Phone" width="240"> | <img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/screenshots/phone-dark.png" alt="Phone, dark" width="240"> |
+| <img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/screenshots/phone-tall.png" alt="On a phone, tall header" width="240"> | <img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/screenshots/phone-tall-dark.png" alt="On a phone, tall header, dark" width="240"> |
 
 ### Animations
 The top bar while the machines work: the printers' toolheads travel, the laser beam pulses, heat rises from the dryer, the extractor's fan turns.

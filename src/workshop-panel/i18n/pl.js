@@ -212,5 +212,8 @@ export default {
   hide_header: "Ilustrowany pasek górny",
   hide_header_off: "Widoczny",
   hide_header_everyone: "Ukryty",
+  phone_header: "Nagłówek na telefonie",
+  phone_normal: "Normalny",
+  phone_tall: "Wysoki",
   badge: "Plakietka na pasku bocznym",
 };

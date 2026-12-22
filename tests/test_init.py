@@ -72,6 +72,11 @@ async def test_websocket(hass: HomeAssistant, hass_ws_client) -> None:
     )
     result = await _result(client, 3)
     assert result["success"] and result["result"]["machine"].startswith("manual_")
+    await client.send_json({"id": 90, "type": f"{DOMAIN}/settings", "settings": {"phone_header": "tall"}})
+    assert (await _result(client, 90))["success"]
+    assert entry.options["phone_header"] == "tall"
+    await client.send_json({"id": 91, "type": f"{DOMAIN}/settings", "settings": {"phone_header": "huge"}})
+    assert not (await _result(client, 91))["success"]
     await hass.async_block_till_done()
 
     task = entry.runtime_data.view["tasks"][0]["id"]

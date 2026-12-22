@@ -212,5 +212,8 @@ export default {
   hide_header: "Εικονογραφημένη επάνω μπάρα",
   hide_header_off: "Εμφανίζεται",
   hide_header_everyone: "Κρυφή",
+  phone_header: "Κεφαλίδα στο κινητό",
+  phone_normal: "Κανονική",
+  phone_tall: "Ψηλή",
   badge: "Σήμα στην πλαϊνή μπάρα",
 };

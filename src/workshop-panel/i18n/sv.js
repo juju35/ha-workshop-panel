@@ -212,5 +212,8 @@ export default {
   hide_header: "Illustrerad toppfält",
   hide_header_off: "Visas",
   hide_header_everyone: "Dold",
+  phone_header: "Sidhuvud på telefon",
+  phone_normal: "Normal",
+  phone_tall: "Hög",
   badge: "Märke i sidofältet",
 };

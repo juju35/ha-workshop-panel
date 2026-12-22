@@ -212,5 +212,8 @@ export default {
   hide_header: "Illusztrált felső sáv",
   hide_header_off: "Látható",
   hide_header_everyone: "Rejtett",
+  phone_header: "Fejléc telefonon",
+  phone_normal: "Normál",
+  phone_tall: "Magas",
   badge: "Jelvény az oldalsávban",
 };

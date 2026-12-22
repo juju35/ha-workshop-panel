@@ -212,5 +212,8 @@ export default {
   hide_header: "Ilustrētā augšējā josla",
   hide_header_off: "Rādīta",
   hide_header_everyone: "Paslēpta",
+  phone_header: "Galvene tālrunī",
+  phone_normal: "Parasta",
+  phone_tall: "Augsta",
   badge: "Nozīmīte sānjoslā",
 };

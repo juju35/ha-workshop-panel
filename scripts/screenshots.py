@@ -593,7 +593,7 @@ def save(path: Path, png: bytes) -> None:
     print("wrote", path.relative_to(ROOT))
 
 
-def open_panel(browser, theme: str, tab: str, width: int = WIDTH):
+def open_panel(browser, theme: str, tab: str, width: int = WIDTH, view: dict | None = None):
     page = browser.new_page(
         viewport={"width": width, "height": 900}, device_scale_factor=1, timezone_id="UTC", locale="en-GB"
     )
@@ -618,7 +618,7 @@ def open_panel(browser, theme: str, tab: str, width: int = WIDTH):
         el.narrow = window.innerWidth < 600;
         el.hass = hass;
       }""",
-        [hass, VIEW, CURVES, tab],
+        [hass, view or VIEW, CURVES, tab],
     )
     page.wait_for_timeout(400)
     page.evaluate("document.fonts.ready")
@@ -684,6 +684,13 @@ def main() -> None:
                 page.close()
             page = open_panel(browser, theme, "workshop", 390)
             save(OUT / f"phone{suffix}.png", shot(page))
+            page.close()
+            # With the tall header (Settings > Header on phones): the top of the page
+            page = open_panel(
+                browser, theme, "workshop", 390, {**VIEW, "options": {**VIEW["options"], "phone_header": "tall"}}
+            )
+            clip = {"x": 0, "y": 0, "width": 390, "height": 520}
+            save(OUT / f"phone-tall{suffix}.png", page.screenshot(clip=clip, animations="disabled"))
             page.close()
             header_gif(browser, theme)
         browser.close()

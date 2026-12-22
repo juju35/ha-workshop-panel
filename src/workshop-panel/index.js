@@ -7,6 +7,7 @@ import "./format.js";
 import "./drawings-data.js";
 import "./drawings.js";
 import "./header.js";
+import "./phone.js";
 import "./styles.js";
 import "./panel.js";
 import "./cards.js";

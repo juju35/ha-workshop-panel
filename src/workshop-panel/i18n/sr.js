@@ -212,5 +212,8 @@ export default {
   hide_header: "Илустрована горња трака",
   hide_header_off: "Приказана",
   hide_header_everyone: "Скривена",
+  phone_header: "Заглавље на телефону",
+  phone_normal: "Нормално",
+  phone_tall: "Високо",
   badge: "Ознака у бочној траци",
 };

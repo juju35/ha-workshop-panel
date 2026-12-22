@@ -212,5 +212,8 @@ export default {
   hide_header: "Barra superior ilustrada",
   hide_header_off: "Visible",
   hide_header_everyone: "Oculta",
+  phone_header: "Encabezado en el móvil",
+  phone_normal: "Normal",
+  phone_tall: "Alto",
   badge: "Insignia en la barra lateral",
 };

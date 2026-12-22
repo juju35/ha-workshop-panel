@@ -212,5 +212,8 @@ export default {
   hide_header: "Geïllustreerde bovenbalk",
   hide_header_off: "Zichtbaar",
   hide_header_everyone: "Verborgen",
+  phone_header: "Koptekst op telefoons",
+  phone_normal: "Normaal",
+  phone_tall: "Hoog",
   badge: "Badge in de zijbalk",
 };

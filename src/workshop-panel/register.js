@@ -6,6 +6,7 @@ import { WorkshopMaterials } from "./materials-tab.js";
 import { WorkshopOverview } from "./overview-tab.js";
 import { WorkshopPanel } from "./panel.js";
 import { WorkshopSettings } from "./settings-tab.js";
+import { workshopPhoneWatch } from "./phone.js";
 import { WORKSHOP_PANEL_VERSION } from "./constants.js";
 import { WorkshopUpkeep } from "./upkeep-tab.js";
 
@@ -15,6 +16,7 @@ for (const mixin of [WorkshopCards, WorkshopOverview, WorkshopMachines, Workshop
   }
 }
 
+workshopPhoneWatch(WorkshopPanel, (panel) => panel._view?.options?.phone_header);
 if (!customElements.get("workshop-panel")) {
   customElements.define("workshop-panel", WorkshopPanel);
   console.info(`%c WORKSHOP %c ${WORKSHOP_PANEL_VERSION} `, "background:#2f7d73;color:#fff;font-weight:700", "background:#17343b;color:#fff");

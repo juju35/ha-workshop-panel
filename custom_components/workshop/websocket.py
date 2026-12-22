@@ -30,6 +30,7 @@ SETTINGS = {
     vol.Optional(k.CONF_EXTRACTOR_FOLLOW): bool,
     vol.Optional(k.CONF_EXTRACTOR_DELAY): vol.All(vol.Coerce(float), vol.Range(min=0, max=120)),
     vol.Optional(k.CONF_HIDE_HEADER): vol.In(("off", "everyone")),
+    vol.Optional(k.CONF_PHONE_HEADER): vol.In(k.PHONE_HEADERS),
     vol.Optional(k.CONF_BADGE): bool,
     vol.Optional(k.CONF_SOURCES): [vol.In(k.SOURCES)],
 }

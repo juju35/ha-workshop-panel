@@ -212,5 +212,8 @@ export default {
   hide_header: "Илюстрирана горна лента",
   hide_header_off: "Показана",
   hide_header_everyone: "Скрита",
+  phone_header: "Заглавна лента на телефон",
+  phone_normal: "Нормална",
+  phone_tall: "Висока",
   badge: "Значка в страничната лента",
 };

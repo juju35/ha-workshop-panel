@@ -212,5 +212,8 @@ export default {
   hide_header: "Bară superioară ilustrată",
   hide_header_off: "Afișată",
   hide_header_everyone: "Ascunsă",
+  phone_header: "Antet pe telefon",
+  phone_normal: "Normal",
+  phone_tall: "Înalt",
   badge: "Insignă în bara laterală",
 };

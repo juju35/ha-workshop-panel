@@ -212,5 +212,8 @@ export default {
   hide_header: "Illustreret topbjælke",
   hide_header_off: "Vist",
   hide_header_everyone: "Skjult",
+  phone_header: "Sidehoved på telefon",
+  phone_normal: "Normal",
+  phone_tall: "Høj",
   badge: "Badge i sidebjælken",
 };

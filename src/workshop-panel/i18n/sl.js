@@ -212,5 +212,8 @@ export default {
   hide_header: "Ilustrirana zgornja vrstica",
   hide_header_off: "Prikazana",
   hide_header_everyone: "Skrita",
+  phone_header: "Glava na telefonu",
+  phone_normal: "Običajna",
+  phone_tall: "Visoka",
   badge: "Značka v stranski vrstici",
 };

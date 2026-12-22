@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Final
 
 DOMAIN: Final = "workshop"
-VERSION: Final = "1.4.0"
+VERSION: Final = "1.5.0"
 PANEL_URL: Final = "workshop"
 PANEL_ICON: Final = "mdi:hammer-wrench"
 STORAGE_VERSION: Final = 1
@@ -97,6 +97,9 @@ CONF_AUTO_OFF_DELAY: Final = "auto_off_delay"  # minutes
 CONF_EXTRACTOR_FOLLOW: Final = "extractor_follow"  # run the extractors while a laser or an enclosed print runs
 CONF_EXTRACTOR_DELAY: Final = "extractor_delay"  # minutes after the end
 CONF_HIDE_HEADER: Final = "hide_header"  # "off" | "everyone" (the panel is for administrators only)
+# The header on phones: "normal" (90 px) or "tall" (118 px, the scene under the title)
+CONF_PHONE_HEADER: Final = "phone_header"
+PHONE_HEADERS: Final = ("normal", "tall")
 CONF_BADGE: Final = "badge"
 CONF_SOURCES: Final = "sources"  # material sources turned on: ams, spoolman, filament_manager
 
@@ -120,6 +123,7 @@ DEFAULTS: Final = {
     CONF_EXTRACTOR_FOLLOW: False,
     CONF_EXTRACTOR_DELAY: 5,
     CONF_HIDE_HEADER: "off",
+    CONF_PHONE_HEADER: "normal",
     CONF_BADGE: True,
     CONF_SOURCES: list(SOURCES),
 }

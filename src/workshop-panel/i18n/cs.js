@@ -212,5 +212,8 @@ export default {
   hide_header: "Ilustrovaný horní pruh",
   hide_header_off: "Zobrazen",
   hide_header_everyone: "Skrytý",
+  phone_header: "Záhlaví v telefonu",
+  phone_normal: "Normální",
+  phone_tall: "Vysoké",
   badge: "Odznak na bočním panelu",
 };

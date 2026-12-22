@@ -212,5 +212,8 @@ export default {
   hide_header: "Bandeau illustré",
   hide_header_off: "Affiché",
   hide_header_everyone: "Masqué",
+  phone_header: "En-tête sur téléphone",
+  phone_normal: "Normal",
+  phone_tall: "Haut",
   badge: "Pastille dans la barre latérale",
 };

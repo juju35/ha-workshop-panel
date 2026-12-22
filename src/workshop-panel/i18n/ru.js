@@ -212,5 +212,8 @@ export default {
   hide_header: "Иллюстрированная верхняя панель",
   hide_header_off: "Показана",
   hide_header_everyone: "Скрыта",
+  phone_header: "Шапка на телефоне",
+  phone_normal: "Обычная",
+  phone_tall: "Высокая",
   badge: "Значок на боковой панели",
 };

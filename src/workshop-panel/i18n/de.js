@@ -212,5 +212,8 @@ export default {
   hide_header: "Illustrierte Kopfleiste",
   hide_header_off: "Angezeigt",
   hide_header_everyone: "Ausgeblendet",
+  phone_header: "Kopfzeile auf dem Smartphone",
+  phone_normal: "Normal",
+  phone_tall: "Hoch",
   badge: "Abzeichen in der Seitenleiste",
 };
