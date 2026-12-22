@@ -1,7 +1,7 @@
 // ── Machine cards shared by the tabs: the full card, the compact row, the bench tile, a spool row ──
 import { WS_ACTIVE, WS_MATERIAL_COLORS, WS_TONE } from "./constants.js";
 import { drawingSvg } from "./drawings.js";
-import { wsEnd, wsEsc, wsIcon, wsMass, wsNum, wsTime } from "./format.js";
+import { wsDuration, wsEnd, wsEsc, wsIcon, wsMass, wsNum, wsTime } from "./format.js";
 
 export class WorkshopCards {
   // The live player belongs to the host, not the shadow tree replaced on each update.
@@ -86,9 +86,8 @@ export class WorkshopCards {
   _tiles(m) {
     const loc = this._locale;
     const tile = (label, value) => `<div class="tile"><div class="lbl">${label}</div><strong>${value}</strong></div>`;
-    const end = wsEnd(m);
     const out = [];
-    if (WS_ACTIVE.includes(m.state)) out.push(tile(this._t("end"), end ? wsTime(end, loc) : this._remaining(m)));
+    if (WS_ACTIVE.includes(m.state)) out.push(this._endTile(m));
     if (m.layer !== null && m.total_layers && WS_ACTIVE.includes(m.state)) out.push(tile(this._t("layers"), `${wsNum(m.layer, loc)} / ${wsNum(m.total_layers, loc)}`));
     if (m.nozzle !== null && !this._dualTools(m)) out.push(tile(this._t("nozzle"), this._temp(m.nozzle, m.nozzle_target)));
     if (m.bed !== null) out.push(tile(this._t("bed"), this._temp(m.bed, m.bed_target)));
@@ -99,6 +98,14 @@ export class WorkshopCards {
     if (m.job_cost !== null && m.job_cost !== undefined) out.push(tile(this._t("cost_estimate"), this._money(m.job_cost)));
     if (m.job_cost_total !== null && m.job_cost_total !== undefined) out.push(tile(this._t("cost_expected"), this._money(m.job_cost_total)));
     return out.join("");
+  }
+
+  // "18:49 · 1 h 04 left"
+  _endTile(m) {
+    const end = wsEnd(m);
+    const minutes = m.remaining_min ?? (end ? (end - Date.now()) / 60000 : 0);
+    const left = end && minutes >= 1 ? ` <span class="left">· ${this._t("time_left", { t: wsDuration(minutes, this._locale) })}</span>` : "";
+    return `<div class="tile${left ? " wide" : ""}"><div class="lbl">${this._t("end")}</div><strong>${end ? wsTime(end, this._locale) : this._remaining(m)}${left}</strong></div>`;
   }
 
   _dualTools(m) {
@@ -152,6 +159,10 @@ export class WorkshopCards {
     this._render();
   }
 
+  _errorLine(m) {
+    return m.error || m.has_error ? `<div class="err">${wsIcon("M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", 16)}${wsEsc(m.error || this._t("state_error"))}</div>` : "";
+  }
+
   _fullCard(m) {
     const p = m.progress;
     const bar =
@@ -159,10 +170,9 @@ export class WorkshopCards {
         ? `<div class="progress"><span class="lbl">${this._t("progress")}</span><div class="bar big"><div style="width:${p}%"></div></div><strong>${wsNum(p, this._locale)} %</strong></div>`
         : "";
     const sub = [m.brand, m.model].filter((part) => part && part !== m.name).join(" ");
-    const error = m.error || m.has_error ? `<div class="err">${wsIcon("M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", 16)}${wsEsc(m.error || this._t("state_error"))}</div>` : "";
     return `<article class="full">${this._media(m)}<div class="full-body"><div class="row wrap"><strong class="mname">${wsEsc(m.name)}</strong><span class="lbl">${wsEsc(sub)}</span>${this._pill(m)}<span class="grow"></span>${this._actions(m)}</div>${
       m.job && (WS_ACTIVE.includes(m.state) || m.has_error) ? `<div class="job">${wsEsc(m.job)}</div>` : ""
-    }${error}${bar}${this._tools(m)}<div class="tiles">${this._tiles(m)}</div></div>${this._rack(m)}</article>`;
+    }${this._errorLine(m)}${bar}${this._tools(m)}<div class="tiles">${this._tiles(m)}</div></div>${this._rack(m)}</article>`;
   }
 
   _compactRow(m) {

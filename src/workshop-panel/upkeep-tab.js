@@ -11,13 +11,20 @@ export class WorkshopUpkeep {
 
   _taskWhen(t) {
     if (t.left == null) return this._t("state_offline");
-    const n = wsNum(Math.abs(t.left), this._locale, t.unit === "hours" && !Number.isInteger(t.left) ? 1 : 0);
-    return this._t(`${t.left < 0 ? "late" : "left"}_${t.unit}`, { n });
+    const count = Math.abs(t.left);
+    const digits = t.unit === "hours" && !Number.isInteger(t.left) ? 1 : 0;
+    const n = wsNum(count, this._locale, digits);
+    return this._t(`${t.left < 0 ? "late" : "left"}_${t.unit}`, { n, count: digits ? count : Math.round(count) });
   }
 
   _taskButtons(t, available = true) {
     const done = available ? `<button class="btn small" data-action="task_done" data-task="${t.id}">${this._t("mark_done")}</button>` : "";
     return `${done}<button class="btn small ghost" data-action="task_delete" data-task="${t.id}" aria-label="${wsEsc(this._t("delete"))}">✕</button>`;
+  }
+
+  _taskRow(t, machine = "") {
+    const tone = WS_TASK_TONE[t.state];
+    return `<div class="task" data-key="${t.id}"><div class="grow2"><strong>${wsEsc(this._taskName(t))}</strong>${machine ? `<div class="lbl">${wsEsc(machine)}</div>` : ""}</div><div class="grow"><div class="bar"><div class="${tone}" style="width:${Math.min(100, t.ratio * 100)}%"></div></div><span class="lbl small">${wsEsc(this._taskWhen(t))}</span></div><span class="pill ${tone}">${this._t(t.state === "offline" ? "state_offline" : `upkeep_${t.state}`)}</span>${this._taskButtons(t, !t.head || t.left != null)}</div>`;
   }
 
   _reminderForm(m, ref, label, head = false) {
@@ -95,10 +102,7 @@ export class WorkshopUpkeep {
     const racks = machines.filter((m) => sel === "all" || sel === m.id).map((m) => this._rackUpkeep(m, shown)).join("");
     const rows = shown
       .filter((t) => !t.head || t.slot == null)
-      .map(
-        (t) =>
-          `<div class="task" data-key="${t.id}"><div class="grow2"><strong>${wsEsc(this._taskName(t))}</strong><div class="lbl">${wsEsc(t.machine_name)}</div></div><div class="grow"><div class="bar"><div class="${WS_TASK_TONE[t.state]}" style="width:${Math.min(100, t.ratio * 100)}%"></div></div><span class="lbl small">${wsEsc(this._taskWhen(t))}</span></div><span class="pill ${WS_TASK_TONE[t.state]}">${this._t(t.state === "offline" ? "state_offline" : `upkeep_${t.state}`)}</span>${this._taskButtons(t, !t.head)}</div>`,
-      )
+      .map((t) => this._taskRow(t, t.machine_name))
       .join("");
     const recent = shown
       .filter((t) => t.log?.length)

@@ -1,9 +1,23 @@
 // ── Constants ──
 // Kept equal to the integration's version (manifest.json, const.py): checked by validate.yml and release.yml.
-export const WORKSHOP_PANEL_VERSION = "1.5.4";
+export const WORKSHOP_PANEL_VERSION = "1.6.0";
 export const WS_ACCENT = "#2f7d73";
 export const WS_KINDS = ["printer", "resin", "laser", "cnc", "dryer", "extractor"];
 export const WS_MACHINE_KINDS = ["printer", "resin", "laser", "cnc"];
+// Integration (its domain) → the name people know it by.
+export const WS_INTEGRATIONS = {
+  bambu_lab: "Bambu Lab",
+  octoprint: "OctoPrint",
+  moonraker: "Moonraker",
+  prusalink: "PrusaLink",
+  ha_creality_ws: "Creality",
+  creality_control: "Creality",
+  snapmaker: "Snapmaker",
+  elegoo_printer: "Elegoo",
+  anycubic_cloud: "Anycubic",
+  dremel_3d_printer: "Dremel 3D Printer",
+  xtool: "xTool",
+};
 export const WS_ACTIVE = ["preparing", "running", "paused"];
 export const WS_TABS = [
   { id: "workshop", icon: "M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z" },

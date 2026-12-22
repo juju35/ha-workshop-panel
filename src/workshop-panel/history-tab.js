@@ -38,22 +38,32 @@ export class WorkshopHistory {
       stat(this._t("stat_cost"), this._money(s.cost)),
     ].join("");
     const names = Object.fromEntries((v.machines || []).map((m) => [m.id, m.name]));
-    const rows = v.jobs
-      .filter((job) => Date.parse(job.end) >= from && Date.parse(job.end) <= to)
-      .map((j) => {
-        const when = this._historyDate(Date.parse(j.end));
-        return `<tr><td>${when}</td><td class="strong">${wsEsc(j.name || this._t("untitled"))}</td><td>${wsEsc(names[j.machine] || "—")}</td><td>${wsDuration((j.duration_s || 0) / 60, this._locale)}</td><td>${j.material_g !== null && j.material_g !== undefined ? wsMass(j.material_g, this._locale) : "—"}</td><td>${this._money(j.cost)}</td><td><span class="pill ${WS_RESULT_TONE[j.result] || "idle"}">${this._t(`result_${j.result}`)}</span></td></tr>`;
-      })
-      .join("");
-    const table = rows
-      ? `<div class="scrollx"><table><thead><tr><th>${this._t("col_end")}</th><th>${this._t("col_job")}</th><th>${this._t("col_machine")}</th><th>${this._t("col_duration")}</th><th>${this._t("col_material")}</th><th>${this._t("col_cost")}</th><th>${this._t("col_result")}</th></tr></thead><tbody>${rows}</tbody></table></div>`
-      : `<p class="lbl">${this._t("no_jobs")}</p>`;
+    const jobs = v.jobs.filter((job) => Date.parse(job.end) >= from && Date.parse(job.end) <= to);
     return [
       `<section class="card"><h2 aria-live="polite">${range}</h2><div class="tiles six">${stats}</div></section>`,
-      `<section class="card"><h2>${this._t("jobs_table")}</h2>${table}</section>`,
+      `<section class="card"><h2>${this._t("jobs_table")}</h2>${this._jobsTable(jobs, names)}</section>`,
       this._cachedFiles(from, to),
-      this._curves(from, to),
+      this._curves(from, to, period),
     ];
+  }
+
+  // The jobs as a table, drawn as one card per job on a phone (styles.js); without `names`, no machine column.
+  _jobsTable(jobs, names = null) {
+    if (!jobs.length) return `<p class="lbl">${this._t("no_jobs")}</p>`;
+    const columns = ["end", "job", ...(names ? ["machine"] : []), "duration", "material", "cost", "result"];
+    const rows = jobs.map((j) => {
+      const cells = {
+        end: this._historyDate(Date.parse(j.end)),
+        job: wsEsc(j.name || this._t("untitled")),
+        machine: wsEsc(names?.[j.machine] || "—"),
+        duration: wsDuration((j.duration_s || 0) / 60, this._locale),
+        material: wsMass(j.material_g, this._locale),
+        cost: this._money(j.cost),
+        result: `<span class="pill ${WS_RESULT_TONE[j.result] || "idle"}">${this._t(`result_${j.result}`)}</span>`,
+      };
+      return `<tr>${columns.map((c) => `<td class="j-${c}">${cells[c]}</td>`).join("")}</tr>`;
+    });
+    return `<div class="scrollx"><table class="jobs${names ? "" : " one"}"><thead><tr>${columns.map((c) => `<th>${this._t(`col_${c}`)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
   }
 
   _do_period(el) {
@@ -136,10 +146,9 @@ export class WorkshopHistory {
     return [...out.values()];
   }
 
-  _curves(from, to) {
+  _curves(from, to, period, title = "") {
     const ents = this._curveEntities();
     if (!ents.length || to <= from) return "";
-    const period = this._ui.period;
     const resolution = to - from <= 86400000 ? "5minute" : "hour";
     this._historyCache ??= new Map();
     if (!this._historyCache.has(period)) this._historyCache.set(period, new Map());
@@ -178,7 +187,7 @@ export class WorkshopHistory {
       cards += series.cards;
     }
     const status = failed ? "state_error" : loading ? "loading" : !cards ? "no_readings" : null;
-    return `<section class="card" aria-busy="${loading}">${status ? `<span class="lbl">${this._t(status)}</span>` : ""}${cards ? `<div class="curves">${cards}</div>` : ""}</section>`;
+    return `<section class="card" aria-busy="${loading}">${title ? `<h2>${title}</h2>` : ""}${status ? `<span class="lbl">${this._t(status)}</span>` : ""}${cards ? `<div class="curves">${cards}</div>` : ""}</section>`;
   }
 
   _curveCard({ id, label }, { data, from, to, resolution, source }) {
@@ -229,7 +238,8 @@ export class WorkshopHistory {
       } else {
         series.next = Date.now() + 60000;
       }
-      if (this._ui.period === period && this._historyCache.get(period)?.get(source) === series) this._updateHistory();
+      if (this._tab === "machines") this._render(true);
+      else if (this._ui.period === period && this._historyCache.get(period)?.get(source) === series) this._updateHistory();
     };
     const timer = setTimeout(() => finish(null), WS_HISTORY_TIMEOUT);
     let data;
