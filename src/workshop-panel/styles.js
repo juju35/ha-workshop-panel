@@ -113,15 +113,18 @@ main { max-width: 1240px; margin: 0 auto; padding: 20px; display: flex; flex-dir
 .tiles.six { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 .tile { background: var(--ws-tile); border-radius: 10px; padding: 10px 12px; }
 .tile .big { font-size: 20px; }
+.tile.wide { grid-column: span 2; } .tile .left { font-weight: 500; white-space: nowrap; }
+.about, .section-head { margin-bottom: 10px; } .section-head h2 { margin: 0; } .err + .tiles { margin-top: 10px; }
 .crow { width: 100%; border: 0; cursor: pointer; text-align: left; background: var(--ws-tile); border-radius: 10px; padding: 10px 14px; display: flex; align-items: center; gap: 14px; font-size: 14px; flex-wrap: wrap; margin-top: 8px; }
 .cname { min-width: 160px; } .cjob { flex: 1 1 200px; } .cbar { flex: 1 1 160px; display: flex; align-items: center; gap: 8px; } .cbar .bar { flex: 1; } .cend { width: 56px; text-align: right; }
 .scrollx { overflow-x: auto; }
-.timeline { min-width: 720px; }
-.hours { position: relative; height: 22px; margin-left: 140px; }
+.timeline { min-width: 720px; --ws-lane: 140px; }
+.hours { position: relative; height: 22px; margin-left: var(--ws-lane); }
 .hours span { position: absolute; transform: translateX(-50%); font-size: 12px; color: var(--secondary-text-color); }
 .lanes { position: relative; }
 .lane { display: flex; border-top: 1px solid var(--ws-line); }
-.lname { width: 140px; flex: none; padding: 10px 0; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The names stay at the left while the hours scroll */
+.lname { position: sticky; left: 0; z-index: 1; background: var(--ws-card); width: var(--ws-lane); flex: none; padding: 10px 6px 10px 0; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ltrack { position: relative; flex: 1; height: 40px; }
 .blk { position: absolute; top: 5px; bottom: 5px; border-radius: 7px; font-size: 12px; font-weight: 600; padding: 0 8px; display: flex; align-items: center; overflow: hidden; white-space: nowrap; background: color-mix(in srgb, var(--c) 18%, transparent); color: color-mix(in srgb, var(--c) 60%, var(--primary-text-color)); }
 .blk.ok { background: var(--ws-accent); color: #fff; }
@@ -186,7 +189,7 @@ input.switch:checked { background: var(--ws-accent); } input.switch:checked::aft
 .curve .line { stroke: var(--ws-accent); stroke-width: 2; fill: none; vector-effect: non-scaling-stroke; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 720px; }
 th { text-align: left; font-weight: 500; color: var(--secondary-text-color); padding: 6px 8px; }
-td { padding: 10px 8px; border-top: 1px solid var(--ws-line); } td.strong { font-weight: 600; }
+td { padding: 10px 8px; border-top: 1px solid var(--ws-line); } .j-job { font-weight: 600; }
 .task { display: flex; gap: 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--ws-line); flex-wrap: wrap; }
 .task .grow { display: flex; flex-direction: column; gap: 4px; flex: 1 1 200px; }
 .rack-care .heads { margin: 8px 0 12px; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); align-items: start; }
@@ -206,13 +209,15 @@ td { padding: 10px 8px; border-top: 1px solid var(--ws-line); } td.strong { font
 }
 .form { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
 .cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 16px; align-items: start; }
+.stack { display: flex; flex-direction: column; gap: 12px; } .stack label { flex: none; }
 .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .grid3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
 .mrow { display: flex; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--ws-line); flex-wrap: wrap; }
 .mrow strong { display: block; }
 .editor { background: var(--ws-tile); border-radius: 10px; padding: 14px; margin: 4px 0 10px; display: flex; flex-direction: column; gap: 8px; }
-.backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: flex-start; justify-content: center; padding-top: 120px; z-index: 10; }
-.dialog { background: var(--ws-card); border-radius: 10px; padding: 18px 20px; width: min(420px, 92vw); box-shadow: 0 20px 50px rgba(0,0,0,.35); }
+dialog { margin: 120px auto auto; padding: 0; border: 0; border-radius: 10px; width: min(420px, 92vw); background: var(--ws-card); color: inherit; box-shadow: 0 20px 50px rgba(0,0,0,.35); }
+dialog::backdrop { background: rgba(0,0,0,.45); }
+.dialog { padding: 18px 20px; }
 .dryer summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
 .dryer { font-size: 13px; padding: 0 10px; }
 .dryer input[type=number] { width: 70px; }
@@ -279,5 +284,16 @@ td { padding: 10px 8px; border-top: 1px solid var(--ws-line); } td.strong { font
   .kpi { flex: 1 1 40%; flex-direction: column; gap: 4px; }
   .pills { gap: 4px; } .pill-tab { width: 34px; height: 34px; } main { padding: 12px; }
   .grid2 { grid-template-columns: 1fr; } .cols { grid-template-columns: 1fr; }
+  .timeline { --ws-lane: 92px; }
+  /* One card per job: its name and result, its machine and end, then its duration, material and cost */
+  .jobs { min-width: 0; } .jobs, .jobs tbody { display: block; } .jobs thead { display: none; }
+  .jobs tr { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px 8px; align-items: center; background: var(--ws-tile); border-radius: 10px; padding: 10px 12px; }
+  .jobs tr + tr { margin-top: 8px; }
+  .jobs td { grid-column: span 2; order: 4; padding: 0; border: 0; }
+  .jobs .j-job { grid-column: span 4; order: 1; overflow-wrap: anywhere; } .jobs .j-result { order: 1; text-align: right; }
+  .jobs .j-machine, .jobs .j-end { grid-column: span 3; order: 2; font-size: 13px; color: var(--secondary-text-color); }
+  .jobs .j-end { order: 3; } .jobs .j-end, .jobs .j-cost { text-align: right; } .jobs .j-material { text-align: center; }
+  .jobs.one .j-end { grid-column: 1 / -1; text-align: left; }
+  .tab-history .scrollx { max-height: min(70vh, 560px); }
 }
 `;

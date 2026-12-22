@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.6.0 - 2026-12-22
+
+### Features
+- Show a single machine's curves, latest jobs and upkeep in the Machines tab, instead of the card already shown in the Workshop tab.
+- Show the time left next to the end of a job.
+- Choose the notification service from the list of those of Home Assistant.
+- Split « Automations and display » in Settings into two sections.
+- Show each job as a card on phones, in place of a table wider than the screen.
+
+### Fixes
+- Bring the active tab into view on phones.
+- Open the day's timeline at the current time on phones, the machines' names staying visible.
+- Close a confirmation with Escape, keep the keyboard inside it, and give the focus back afterwards.
+- Use the singular for a count of one, and the integrations' names (Bambu Lab) instead of their identifiers.
+
 ## 1.5.4 - 2026-12-22
 
 ### Fixes
