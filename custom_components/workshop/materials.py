@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
-from .machines import Machine, minutes, number
+from .machines import Machine, finite, minutes, number
 
 TagIndex = dict[str, int | None]
 
@@ -39,11 +39,8 @@ def _color(value: Any) -> str | None:
 
 
 def _pct(value: Any) -> float | None:
-    try:
-        pct = float(value)
-    except (TypeError, ValueError):
-        return None
-    return None if pct < 0 else min(pct, 100.0)
+    pct = finite(value)
+    return None if pct is None or pct < 0 else min(pct, 100.0)
 
 
 def tray(state: State) -> dict[str, Any] | None:
@@ -54,7 +51,7 @@ def tray(state: State) -> dict[str, Any] | None:
         return None
     empty = bool(a.get("empty")) or state.state == "Empty" or (material in (None, "", "Empty") and not a.get("color"))
     remain = _pct(a.get("remain", a.get("remaining_percent")))
-    grams = _float(a.get("remaining_weight_g"))
+    grams = finite(a.get("remaining_weight_g"))
     if grams is None and a.get("unit_of_measurement") == "g":
         grams = number(state)
     return {
@@ -153,8 +150,8 @@ def _spoolman(states: Iterable[State], ent_reg: er.EntityRegistry) -> list[dict[
         a = state.attributes
         if "remaining_weight" not in a and "filament_name" not in a:
             continue
-        remaining = number(state) if a.get("remaining_weight") is None else _float(a.get("remaining_weight"))
-        initial = _float(a.get("initial_weight") or a.get("filament_weight"))
+        remaining = number(state) if a.get("remaining_weight") is None else finite(a.get("remaining_weight"))
+        initial = finite(a.get("initial_weight") or a.get("filament_weight"))
         rows.append(
             {
                 "source": "spoolman",
@@ -165,18 +162,11 @@ def _spoolman(states: Iterable[State], ent_reg: er.EntityRegistry) -> list[dict[
                 "color": _color(a.get("filament_color_hex")),
                 "remaining_g": remaining,
                 "initial_g": initial,
-                "price": _float(a.get("price") or a.get("filament_price")),
+                "price": finite(a.get("price") or a.get("filament_price")),
                 "location": a.get("location") or "",
             }
         )
     return rows
-
-
-def _float(value: Any) -> float | None:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
 
 
 def _filament_manager(states: Iterable[State]) -> list[dict[str, Any]]:
@@ -217,10 +207,10 @@ def _filament_manager(states: Iterable[State]) -> list[dict[str, Any]]:
                     "vendor": spool.get("brand") or spool.get("vendor") or "",
                     "material": spool.get("type") or spool.get("material") or "",
                     "color": _color(spool.get("color") or spool.get("color_hex")),
-                    "remaining_g": _float(remaining),
-                    "initial_g": _float(spool.get("total_g") or spool.get("initial_g") or spool.get("weight_g")),
+                    "remaining_g": finite(remaining),
+                    "initial_g": finite(spool.get("total_g") or spool.get("initial_g") or spool.get("weight_g")),
                     "pct": _pct(spool.get("remaining_pct")),
-                    "price": _float(spool.get("price")),
+                    "price": finite(spool.get("price")),
                     "location": spool.get("location") or "",
                 }
             )

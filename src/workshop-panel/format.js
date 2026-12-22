@@ -2,15 +2,23 @@
 export const wsEsc = (value) =>
   String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
+// Building an Intl formatter takes far longer than using it: each one is built once.
+const wsFormatters = new Map();
+export const wsFormatter = (type, locale, options) => {
+  const key = `${type}|${locale}|${JSON.stringify(options)}`;
+  if (!wsFormatters.has(key)) wsFormatters.set(key, new Intl[type](locale, options));
+  return wsFormatters.get(key);
+};
+
 export const wsNum = (value, locale, digits = 0) =>
   value === null || value === undefined || Number.isNaN(Number(value))
     ? "—"
-    : new Intl.NumberFormat(locale, { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(Number(value));
+    : wsFormatter("NumberFormat", locale, { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(Number(value));
 
 export const wsMoney = (value, locale, currency) => {
   if (value === null || value === undefined) return "—";
   try {
-    return new Intl.NumberFormat(locale, { style: "currency", currency: currency || "EUR" }).format(value);
+    return wsFormatter("NumberFormat", locale, { style: "currency", currency: currency || "EUR" }).format(value);
   } catch (_err) {
     return `${wsNum(value, locale, 2)} ${currency || ""}`.trim();
   }
@@ -27,10 +35,10 @@ export const wsDuration = (minutes, locale) => {
 };
 
 export const wsTime = (date, locale) =>
-  date ? new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(date instanceof Date ? date : new Date(date)) : "—";
+  date ? wsFormatter("DateTimeFormat", locale, { hour: "2-digit", minute: "2-digit" }).format(date instanceof Date ? date : new Date(date)) : "—";
 
 export const wsDay = (date, locale) =>
-  date ? new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(date instanceof Date ? date : new Date(date)) : "—";
+  date ? wsFormatter("DateTimeFormat", locale, { day: "numeric", month: "short" }).format(date instanceof Date ? date : new Date(date)) : "—";
 
 // Grams → "840 g", "2,4 kg".
 export const wsMass = (grams, locale) =>

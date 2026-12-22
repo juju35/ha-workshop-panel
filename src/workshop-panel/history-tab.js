@@ -1,5 +1,5 @@
 // ── History & costs: same Home Assistant time window for every section ──
-import { wsDuration, wsEsc, wsMass, wsNum } from "./format.js";
+import { wsDuration, wsEsc, wsFormatter, wsMass, wsNum } from "./format.js";
 
 const WS_RESULT_TONE = { finished: "info", failed: "bad", cancelled: "idle", running: "ok" };
 const WS_HISTORY_TIMEOUT = 12000;
@@ -10,16 +10,17 @@ export class WorkshopHistory {
     const periods = ["today", "hours24", "week", "days30", "month"]
       .map((p) => `<button type="button" class="fpill${period === p ? " on" : ""}" aria-pressed="${period === p}" data-action="period" data-period="${p}">${this._t(p === "hours24" ? "curves" : `period_${p}`)}</button>`)
       .join("");
-    return `<div class="row wrap periods">${periods}</div><div class="history-results">${this._historyResults()}</div>`;
+    return `<div class="row wrap periods">${periods}</div><div class="history-results">${this._historyResults().map((part) => `<div>${part}</div>`).join("")}</div>`;
   }
 
   _historyDate(ms, style = "full") {
     const timeZone = this._hass.config?.time_zone;
     const dateStyle = style === "time" ? undefined : "short";
     const timeStyle = style === "date" ? undefined : "short";
-    return new Intl.DateTimeFormat(this._locale, { timeZone, dateStyle, timeStyle }).format(ms);
+    return wsFormatter("DateTimeFormat", this._locale, { timeZone, dateStyle, timeStyle }).format(ms);
   }
 
+  // The sections, one by one: an update redraws only those that changed.
   _historyResults() {
     const v = this._view;
     const period = this._ui.period;
@@ -47,9 +48,12 @@ export class WorkshopHistory {
     const table = rows
       ? `<div class="scrollx"><table><thead><tr><th>${this._t("col_end")}</th><th>${this._t("col_job")}</th><th>${this._t("col_machine")}</th><th>${this._t("col_duration")}</th><th>${this._t("col_material")}</th><th>${this._t("col_cost")}</th><th>${this._t("col_result")}</th></tr></thead><tbody>${rows}</tbody></table></div>`
       : `<p class="lbl">${this._t("no_jobs")}</p>`;
-    return `<section class="card"><h2 aria-live="polite">${range}</h2><div class="tiles six">${stats}</div></section>
-      <section class="card"><h2>${this._t("jobs_table")}</h2>${table}</section>
-      ${this._cachedFiles(from, to)}${this._curves(from, to)}`;
+    return [
+      `<section class="card"><h2 aria-live="polite">${range}</h2><div class="tiles six">${stats}</div></section>`,
+      `<section class="card"><h2>${this._t("jobs_table")}</h2>${table}</section>`,
+      this._cachedFiles(from, to),
+      this._curves(from, to),
+    ];
   }
 
   _do_period(el) {
@@ -71,7 +75,9 @@ export class WorkshopHistory {
       button.classList.toggle("on", active);
       button.setAttribute("aria-pressed", String(active));
     }
-    this._updateContent(results, this._historyResults());
+    const parts = this._historyResults();
+    if (results.children?.length === parts.length) parts.forEach((part, i) => void this._updateContent(results.children[i], part));
+    else this._updateContent(results, parts.map((part) => `<div>${part}</div>`).join(""));
     if (reset) for (const area of results.querySelectorAll(".scrollx, .file-list")) area.scrollTo(0, 0);
   }
 

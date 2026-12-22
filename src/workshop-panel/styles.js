@@ -169,7 +169,7 @@ input.switch:checked { background: var(--ws-accent); } input.switch:checked::aft
 .tag { align-self: flex-start; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--ws-tile); color: var(--secondary-text-color); }
 .tag.on { background: color-mix(in srgb, var(--ws-accent) 16%, transparent); color: color-mix(in srgb, var(--ws-accent) 70%, var(--primary-text-color)); }
 .periods .fpill { min-height: 36px; touch-action: manipulation; }
-.history-results { display: contents; }
+.history-results, .history-results > div { display: contents; }
 .periods .fpill.on { box-shadow: inset 0 0 0 1px var(--ws-accent); }
 .tab-history .tiles.six { grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr)); gap: 7px; }
 .tab-history .scrollx { max-height: 360px; overflow: auto; }

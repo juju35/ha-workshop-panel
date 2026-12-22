@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.4 - 2026-12-22
+
+### Fixes
+- Leave the cancelled jobs out of the success rate, and count a Bambu Lab job stopped by the user as cancelled, not failed.
+- Ignore a sensor reading or a setting that is not a finite number: it could stop the updates of the panel.
+
+### Performance
+- Send the jobs of the last 30 days to the panel only when they change, not at every update.
+- Redraw only the sections of the History tab that changed.
+
 ## 1.5.3 - 2026-12-22
 
 ### Fixes

@@ -264,3 +264,31 @@ async def test_a_plug_cut_by_hand_is_left_alone_afterwards(hass: HomeAssistant, 
     await manager.async_refresh()
     assert off == []
     await _finish(hass, entry)
+
+
+async def test_stopping_a_bambu_lab_job_is_not_a_failure(hass: HomeAssistant, freezer) -> None:
+    sent = async_mock_service(hass, "notify", "phone")
+    hass.states.async_set("binary_sensor.problem", "off")
+    entry = await _setup(hass, "running", **{k.CONF_NOTIFY: "notify.phone"})
+    manager = entry.runtime_data
+    freezer.tick(1200)
+    hass.states.async_set("binary_sensor.problem", "on", {"code": "0300_400C", "error": "The task was canceled."})
+    await manager.async_refresh()
+    hass.states.async_set("sensor.status", "failed")
+    await manager.async_refresh()
+    await hass.async_block_till_done()
+    assert [job["result"] for job in manager.data["jobs"]] == ["cancelled"]
+    assert manager.view["stats"]["today"]["success_rate"] is None
+    assert sent == []
+    await _finish(hass, entry)
+
+
+async def test_a_reading_that_is_not_finite_is_ignored(hass: HomeAssistant) -> None:
+    spools = [{"id": 1, "name": "PLA", "remaining_g": "nan", "total_g": "inf"}]
+    hass.states.async_set("sensor.stock", "1", {"spools": spools})
+    hass.states.async_set("sensor.nozzle", "inf")
+    entry = await _setup(hass, "running")
+    view = entry.runtime_data.view
+    assert view["machines"][0]["nozzle"] is None
+    assert (view["stock"][0]["remaining_g"], view["stock"][0]["initial_g"]) == (None, None)
+    await _finish(hass, entry)

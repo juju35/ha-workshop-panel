@@ -244,6 +244,10 @@ class WorkshopManager:
         # Send the same bounded set used for stats; a busy machine can exceed 100 jobs.
         earliest = min(starts.values())
         recent = [j for j in jobs if (end := dt_util.parse_datetime(j.get("end") or "")) and earliest <= end <= now]
+        # Bounded: short laser jobs add up quickly.
+        sent = list(reversed(recent[-MAX_SENT_JOBS:]))
+        if sent == (before := self.view.get("jobs")):
+            sent = before  # the same list as long as nothing changed in it: websocket.py does not send it again
         timeline = [j for j in jobs if (dt_util.parse_datetime(j.get("end") or "") or now) >= today]
         timeline += [{**j, "end": None, "result": "running"} for j in self.data["open"].values()]
         return {
@@ -255,8 +259,7 @@ class WorkshopManager:
             "machines": views,
             "stock": stock_rows,
             "low_stock": [r for r in stock_rows if low_stock(r, low)],
-            # Bounded: the view is pushed on every update, and short laser jobs add up quickly.
-            "jobs": list(reversed(recent[-MAX_SENT_JOBS:])),
+            "jobs": sent,
             "timeline": timeline,
             "period_starts": {key: start.isoformat() for key, start in starts.items()},
             "stats": {key: period_stats(recent, start) for key, start in starts.items()},
@@ -368,7 +371,8 @@ class WorkshopManager:
             return False
         told: list[str] = job.get("told", [])
         paused = state == k.STATE_PAUSED
-        now_told = [key for key, on in (("paused", paused), ("error", view["has_error"])) if on]
+        warned = view["has_error"] and not view["cancelled"]
+        now_told = [key for key, on in (("paused", paused), ("error", warned)) if on]
         if now_told == told:
             return False
         job["told"] = now_told

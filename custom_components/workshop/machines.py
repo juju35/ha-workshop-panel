@@ -357,19 +357,23 @@ def all_machines(hass: HomeAssistant, overrides: Mapping[str, Mapping[str, Any]]
 # ── State ──
 
 
-def number(state: State | None) -> float | None:
-    if state is None:
-        return None
+def finite(value: Any) -> float | None:
+    """A number, or None: "nan" and "inf" are numbers for float(), but would break the sums and the rounding."""
     try:
-        return float(state.state)
+        result = float(value)
     except (TypeError, ValueError):
         return None
+    return result if isfinite(result) else None
+
+
+def number(state: State | None) -> float | None:
+    return None if state is None else finite(state.state)
 
 
 def _converted(state: State | None, converter: Any, unit: str) -> float | None:
     """A measure in `unit`; as it is when its own unit is missing or of another kind."""
     value = number(state)
-    if value is None or state is None or not isfinite(value):
+    if value is None or state is None:
         return None
     own = state.attributes.get("unit_of_measurement")
     return converter.convert(value, own, unit) if own in converter.VALID_UNITS else value
@@ -421,7 +425,7 @@ def rack_heads(hass: HomeAssistant, machine: Machine) -> list[dict[str, Any]]:
         if (
             usage is None
             or usage.attributes.get("unit_of_measurement", "h") != "h"
-            or not (hours is not None and isfinite(hours) and hours >= 0)
+            or not (hours is not None and hours >= 0)
         ):
             hours = None
         heads.append({"ref": ref, "slot": state.attributes["slot"], "hours": hours, "entity": entity})
@@ -529,7 +533,8 @@ def snapshot(hass: HomeAssistant, machine: Machine, state: str) -> dict[str, Any
         return None if st is None or st.state in ("unknown", "unavailable", "") else st.state
 
     progress = val("progress")
-    warned = has_error(get(ents["error"]) if "error" in ents else None)
+    error = get(ents["error"]) if "error" in ents else None
+    warned = has_error(error)
     light = get(ents["light"]) if "light" in ents else None
     switch = get(ents["switch"]) if "switch" in ents else None
     return {
@@ -567,6 +572,7 @@ def snapshot(hass: HomeAssistant, machine: Machine, state: str) -> dict[str, Any
         "camera": ents.get("camera"),
         "cover": ents.get("cover"),
         "has_error": warned,
+        "cancelled": error is not None and error.attributes.get("code") == k.CANCELLED_CODE,
         # The text of an error sensor; a binary sensor has none ("on").
         "error": (text("error") if text("error") not in ("on", "off") else None) if warned else None,
         "actions": [a for a in ("pause", "resume", "stop") if a in ents],

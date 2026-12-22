@@ -14,16 +14,18 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from . import const as k
 
 ACTIONS = ("pause", "resume", "stop", "light", "power_on", "power_off")
+# Bounded: "inf" and "nan" are numbers for Python, but cannot be saved.
+NUMBER = vol.All(vol.Coerce(float), vol.Range(min=0, max=1e9))
 SETTINGS = {
-    vol.Optional(k.CONF_ELECTRICITY_PRICE): vol.All(vol.Coerce(float), vol.Range(min=0)),
-    vol.Optional(k.CONF_FILAMENT_PRICE): vol.All(vol.Coerce(float), vol.Range(min=0)),
-    vol.Optional(k.CONF_RESIN_PRICE): vol.All(vol.Coerce(float), vol.Range(min=0)),
-    vol.Optional(k.CONF_WEAR_PRICE): vol.All(vol.Coerce(float), vol.Range(min=0)),
+    vol.Optional(k.CONF_ELECTRICITY_PRICE): NUMBER,
+    vol.Optional(k.CONF_FILAMENT_PRICE): NUMBER,
+    vol.Optional(k.CONF_RESIN_PRICE): NUMBER,
+    vol.Optional(k.CONF_WEAR_PRICE): NUMBER,
     vol.Optional(k.CONF_NOTIFY): str,
     vol.Optional(k.CONF_NOTIFY_END): bool,
     vol.Optional(k.CONF_NOTIFY_ERROR): bool,
     vol.Optional(k.CONF_NOTIFY_LOW_STOCK): bool,
-    vol.Optional(k.CONF_LOW_STOCK_GRAMS): vol.All(vol.Coerce(float), vol.Range(min=0)),
+    vol.Optional(k.CONF_LOW_STOCK_GRAMS): NUMBER,
     vol.Optional(k.CONF_AUTO_OFF): bool,
     vol.Optional(k.CONF_AUTO_OFF_TEMP): vol.All(vol.Coerce(float), vol.Range(min=0, max=150)),
     vol.Optional(k.CONF_AUTO_OFF_DELAY): vol.All(vol.Coerce(float), vol.Range(min=0, max=240)),
@@ -42,11 +44,11 @@ MACHINE = {
     vol.Optional("drawing"): str,
     vol.Optional(k.CONF_HIDDEN): bool,
     vol.Optional("entities"): {vol.In(k.ROLES): vol.Any(str, None)},
-    vol.Optional("power_threshold"): vol.All(vol.Coerce(float), vol.Range(min=0)),
+    vol.Optional("power_threshold"): NUMBER,
     vol.Optional(k.CONF_AUTO_OFF): bool,
     vol.Optional("needs_extraction"): bool,
 }
-OPTIONAL_NUMBER = vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0)))
+OPTIONAL_NUMBER = vol.Any(None, NUMBER)
 
 
 def _entry(hass: HomeAssistant) -> ConfigEntry | None:
@@ -72,18 +74,32 @@ def _not_loaded(connection: websocket_api.ActiveConnection, msg: dict[str, Any])
 
 
 @websocket_api.require_admin
-@websocket_api.websocket_command({vol.Required("type"): f"{k.DOMAIN}/subscribe"})
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{k.DOMAIN}/subscribe", vol.Optional("changes", default=False): bool}
+)
 @callback
 def ws_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """Everything the panel shows, sent now and again at each evaluation."""
+    """Everything the panel shows, sent now and again at each evaluation.
+
+    `changes`: the jobs, most of the message, are left out while they are the ones already sent.
+    """
     if _manager(hass) is None:
         _not_loaded(connection, msg)
         return
 
+    sent: list[dict[str, Any]] | None = None
+
     @callback
     def forward() -> None:
-        if (manager := _manager(hass)) is not None:
-            connection.send_message(websocket_api.event_message(msg["id"], manager.view))
+        nonlocal sent
+        if (manager := _manager(hass)) is None:
+            return
+        view = manager.view
+        if msg["changes"] and view["jobs"] is sent:
+            view = {key: value for key, value in view.items() if key != "jobs"}
+        else:
+            sent = view["jobs"]
+        connection.send_message(websocket_api.event_message(msg["id"], view))
 
     connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, k.SIGNAL_UPDATE, forward)
     connection.send_result(msg["id"])
