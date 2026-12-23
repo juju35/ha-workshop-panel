@@ -114,11 +114,11 @@ async def test_a_job_keeps_its_price_when_the_stock_goes_silent(hass: HomeAssist
 async def test_two_nozzles_count_the_external_spool_in_use(hass: HomeAssistant) -> None:
     """Bambu Lab calls « External Spool » the one of its ExternalSpool2 device when the printer has two nozzles."""
     entry = await _setup(hass, {"External Spool": 100}, active=0)
-    printer = dr.async_get(hass).async_get_device({("bambu_lab", "H2C_1")})
-    assert printer is not None
+    status = er.async_get(hass).async_get("sensor.h2c_print_status")
+    assert status is not None and status.device_id is not None
     for suffix, (_, material, color, _), active in (("", SPOOLS[0], False), ("2", SPOOLS[1], True)):
         spool = {"type": material, "color": f"#{color}FF", "active": active}
-        _sensor(hass, f"H2C_1_ExternalSpool{suffix}_external_spool", "Spool", printer.id, spool, "external_spool")
+        _sensor(hass, f"H2C_1_ExternalSpool{suffix}_external_spool", "Spool", status.device_id, spool, "external_spool")
     await entry.runtime_data.async_refresh()
     assert entry.runtime_data.view["machines"][0]["job_cost"] == pytest.approx(0.75)
 
