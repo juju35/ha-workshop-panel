@@ -177,7 +177,7 @@ class WorkshopManager:
             # While it prepares, the weights may still be the previous job's.
             if job and view["state"] in k.ACTIVE_STATES and view["state"] != k.STATE_PREPARING:
                 weights = weight_state.attributes if weight_state else {}
-                if used_price := job_kg_price(view["units"], weights, stock_rows, price_kg):
+                if used_price := job_kg_price(view["units"], weights, stock_rows):
                     job["kg_price"] = used_price  # kept: the spools may be gone once the job ends
             job_price = job.get("kg_price", price_kg) if job else price_kg
             if job and await self._notify_trouble(machine, job, view, silent=not open_before):

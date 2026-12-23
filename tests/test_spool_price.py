@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -14,6 +15,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.workshop import const as k
 from custom_components.workshop.const import DOMAIN
+from custom_components.workshop.machines import weight_key
 from custom_components.workshop.materials import job_kg_price
 
 SPOOLS = (  # name, material, color, price
@@ -101,6 +103,41 @@ async def test_a_finished_job_keeps_the_price_of_a_spool_taken_out(hass: HomeAss
     assert manager.data["jobs"][-1]["cost"] == pytest.approx(5)  # 100 g at 50 / kg
 
 
+async def test_a_job_keeps_its_price_when_the_stock_goes_silent(hass: HomeAssistant) -> None:
+    entry = await _setup(hass, {"AMS 1 Tray 1": 100})
+    for i in range(len(SPOOLS)):  # Spoolman's server stopped, or not loaded yet after a restart
+        hass.states.async_set(f"sensor.spool_{i}", "unavailable")
+    await entry.runtime_data.async_refresh()
+    assert entry.runtime_data.view["machines"][0]["job_cost"] == pytest.approx(2.5)
+
+
+async def test_two_nozzles_count_the_external_spool_in_use(hass: HomeAssistant) -> None:
+    """Bambu Lab calls « External Spool » the one of its ExternalSpool2 device when the printer has two nozzles."""
+    entry = await _setup(hass, {"External Spool": 100}, active=0)
+    printer = dr.async_get(hass).async_get_device({("bambu_lab", "H2C_1")})
+    assert printer is not None
+    for suffix, (_, material, color, _), active in (("", SPOOLS[0], False), ("2", SPOOLS[1], True)):
+        spool = {"type": material, "color": f"#{color}FF", "active": active}
+        _sensor(hass, f"H2C_1_ExternalSpool{suffix}_external_spool", "Spool", printer.id, spool, "external_spool")
+    await entry.runtime_data.async_refresh()
+    assert entry.runtime_data.view["machines"][0]["job_cost"] == pytest.approx(0.75)
+
+
+@pytest.mark.parametrize(
+    ("device", "key"),
+    [
+        ("H2C_1_AMS_2", "AMS 2 Tray 3"),
+        ("H2C_1_AMS_129", "AMS HT 2"),
+        ("A2L_1_AMS_17", "AMS Lite Tray 3"),
+        ("H3C_1_AMS_3H", "AMS 3H Tray 3"),
+        ("H2C_1_ExternalSpool", None),
+    ],
+)
+async def test_the_weight_of_a_slot_is_found_by_its_unit(hass: HomeAssistant, device: str, key: str | None) -> None:
+    entry = er.async_get(hass).async_get_or_create("sensor", "bambu_lab", "X_1_AMS_Z_tray_3")
+    assert weight_key(entry, SimpleNamespace(name=device)) == key  # type: ignore[arg-type]
+
+
 def _row(material: str, color: str | None, price: float | None) -> dict[str, Any]:
     return {"material": material, "color": color, "price": price, "initial_g": 1000}
 
@@ -110,11 +147,11 @@ def test_the_price_comes_from_the_closest_spools() -> None:
 
     def price(**slot: Any) -> float | None:
         slots = [{"material": "PLA", "color": "#FF0000", "active": True, "empty": False, **slot}]
-        return job_kg_price([{"slots": slots}], {}, rows, 20)
+        return job_kg_price([{"slots": slots}], {}, rows)
 
     assert price(stock_index=3) == 22  # the spool itself, known by its tag
     assert price() == 36  # same material and color
     assert price(color="#00ff00") == pytest.approx(82 / 3)  # same material
     assert price(material="TPU") == 28  # nothing like it: the stock's average
     assert price(active=False) is None and price(empty=True) is None
-    assert job_kg_price([{"slots": [{**rows[0], "active": True, "empty": False}]}], {}, [], 20) == 20
+    assert job_kg_price([{"slots": [{**rows[0], "active": True, "empty": False}]}], {}, []) is None

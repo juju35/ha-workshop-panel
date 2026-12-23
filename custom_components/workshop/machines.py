@@ -182,11 +182,13 @@ def _bambu_sensors(machine: Machine, entries: Iterable[er.RegistryEntry]) -> Non
 
 
 def weight_key(entry: er.RegistryEntry, device: dr.DeviceEntry | None) -> str | None:
-    """The attribute of Bambu Lab's print weight that tells the grams printed from this slot."""
+    """The attribute of Bambu Lab's print weight that tells the grams printed from this slot.
+
+    None for an external spool: which one is « External Spool » depends on the number of nozzles, but it is always
+    the spool in use.
+    """
     if entry.platform != "bambu_lab":
         return None
-    if match := re.search(r"_ExternalSpool(\d*)_external_spool$", entry.unique_id):
-        return f"External Spool {match[1]}".strip()
     slot = re.search(r"_tray_(\d+)$", entry.unique_id)
     unit = re.search(r"_(AMS_\w+)$", (device and device.name) or "")
     if slot is None or unit is None:
@@ -194,6 +196,8 @@ def weight_key(entry: er.RegistryEntry, device: dr.DeviceEntry | None) -> str | 
     number = unit[1].removeprefix("AMS_")
     if number.isdigit() and int(number) >= 128:  # an AMS HT holds one spool, and is numbered from 128
         return f"AMS HT {int(number) - 127}"
+    if number == "17":  # the AMS Lite of an A2L
+        return f"AMS Lite Tray {slot[1]}"
     return f"{unit[1].replace('_', ' ')} Tray {slot[1]}"
 
 

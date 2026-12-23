@@ -287,30 +287,31 @@ def kg_price(rows: list[dict[str, Any]], default: float) -> float:
     return sum(p for p, _ in priced) / sum(g for _, g in priced) * 1000
 
 
-def _slot_price(slot: dict[str, Any], rows: list[dict[str, Any]], default: float) -> float:
+def _slot_price(slot: dict[str, Any], rows: list[dict[str, Any]]) -> float:
     """Price per kg of a loaded spool: its own, else that of the spools most like it, else the stock's average."""
     index = slot.get("stock_index")
     linked = [rows[index]] if index is not None else []
-    material, color = slot["material"].lower(), (slot["color"] or "").lower()
-    alike = [r for r in rows if material and r["material"].lower() == material]
+    material, color = str(slot["material"]).lower(), (slot["color"] or "").lower()
+    alike = [r for r in rows if material and str(r["material"]).lower() == material]
     same = [r for r in alike if color and (r["color"] or "").lower() == color]
     for group in (linked, same, alike):
         if price := kg_price(group, 0):
             return price
-    return kg_price(rows, default)
+    return kg_price(rows, 0)
 
 
-def job_kg_price(
-    units: list[dict[str, Any]], weights: Mapping[str, Any], rows: list[dict[str, Any]], default: float
-) -> float | None:
+def job_kg_price(units: list[dict[str, Any]], weights: Mapping[str, Any], rows: list[dict[str, Any]]) -> float | None:
     """Price per kg of what a job prints with, each spool counting for its share of the weight.
 
     `weights`: the attributes of the machine's weight sensor, which tell the grams of each slot (Bambu Lab). Without
-    them, the spools in use. None when the spools cannot be told, or when one ran out and is no longer described.
+    them, the spools in use. None when the spools cannot be told, when one ran out and is no longer described, or when
+    the stock tells no price (Spoolman stopped, or not loaded yet).
     """
+    if not kg_price(rows, 0):
+        return None
     slots = [slot for unit in units for slot in unit["slots"]]
     shares = [(slot, finite(weights.get(slot.get("weight_key") or "")) or 0) for slot in slots]
     used = [(slot, grams) for slot, grams in shares if grams > 0] or [(slot, 1.0) for slot in slots if slot["active"]]
     if not used or any(slot["empty"] for slot, _ in used):
         return None
-    return sum(_slot_price(slot, rows, default) * grams for slot, grams in used) / sum(grams for _, grams in used)
+    return sum(_slot_price(slot, rows) * grams for slot, grams in used) / sum(grams for _, grams in used)
