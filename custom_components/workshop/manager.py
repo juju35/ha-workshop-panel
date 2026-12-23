@@ -43,7 +43,7 @@ from .machines import (
     says_nothing,
     snapshot,
 )
-from .materials import TagIndex, kg_price, link_trays, loaded_units, low_stock, stock
+from .materials import TagIndex, job_kg_price, kg_price, link_trays, loaded_units, low_stock, stock
 from .texts import notify_text
 
 _LOGGER = logging.getLogger(__name__)
@@ -151,7 +151,6 @@ class WorkshopManager:
         stock_rows = stock(self.hass, options[k.CONF_SOURCES], tags)
         price_kg = kg_price(stock_rows, float(options[k.CONF_FILAMENT_PRICE]))
         views: list[dict[str, Any]] = []
-        changed = False
         for machine in self.machines:
             state = machine_state(self.hass, machine)
             # No reading is not the end of a job: it goes on once the machine speaks again, as after a Wi-Fi drop.
@@ -159,16 +158,28 @@ class WorkshopManager:
                 state = k.STATE_OFFLINE
             view = snapshot(self.hass, machine, state)
             view["units"] = loaded_units(self.hass, machine) if "ams" in options[k.CONF_SOURCES] else []
+            views.append(view)
+        if tags:  # before the costs, which follow the spools in use
+            link_trays(self.hass, views, stock_rows, tags)
+        changed = False
+        for machine, view in zip(self.machines, views, strict=True):
             energy = energy_kwh(self.hass.states.get(machine.entities.get("energy", "")))
-            weight = material(self.hass.states.get(machine.entities.get("weight", "")))
+            weight_state = self.hass.states.get(machine.entities.get("weight", ""))
+            weight = material(weight_state)
             open_before = machine.id in self.data["open"]
             closed = self.tracker.update(view, energy, weight, now, machine.planned_weight)
             changed = changed or open_before != (machine.id in self.data["open"]) or closed is not None
             if closed is not None:
-                closed["cost"] = job_cost(closed, options, machine.kind, price_kg)
+                closed["cost"] = job_cost(closed, options, machine.kind, closed.pop("kg_price", price_kg))
                 self.auto["ended"][machine.id] = now.isoformat()
                 await self._notify_job(machine, closed)
             job = self.data["open"].get(machine.id)
+            # While it prepares, the weights may still be the previous job's.
+            if job and view["state"] in k.ACTIVE_STATES and view["state"] != k.STATE_PREPARING:
+                weights = weight_state.attributes if weight_state else {}
+                if used_price := job_kg_price(view["units"], weights, stock_rows):
+                    job["kg_price"] = used_price  # kept: the spools may be gone once the job ends
+            job_price = job.get("kg_price", price_kg) if job else price_kg
             if job and await self._notify_trouble(machine, job, view, silent=not open_before):
                 changed = True
             view["job_started"] = job["start"] if job else None
@@ -176,15 +187,12 @@ class WorkshopManager:
                 **job,
                 "duration_s": (now - (dt_util.parse_datetime(job["start"]) or now)).total_seconds(),
             }
-            view["job_cost"] = job_cost(so_far, options, machine.kind, price_kg) if so_far else None
-            view["job_cost_total"] = expected_cost(so_far, view, options, price_kg) if so_far else None
+            view["job_cost"] = job_cost(so_far, options, machine.kind, job_price) if so_far else None
+            view["job_cost_total"] = expected_cost(so_far, view, options, job_price) if so_far else None
             view["hours"] = round(self.data["hours"].get(machine.id, 0) / 3600, 1)
             view["jobs_done"] = self.data["job_counts"].get(machine.id, 0)
             if not view["hidden"] and suggest_tasks(self.data, view, now):
                 changed = True
-            views.append(view)
-        if tags:
-            link_trays(self.hass, views, stock_rows, tags)
         await self._automations(views, now)
         await self._notify_stock(stock_rows, options, now)
         self.view = self._build(views, stock_rows, options, now)
