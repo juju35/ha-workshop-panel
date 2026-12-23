@@ -181,6 +181,22 @@ def _bambu_sensors(machine: Machine, entries: Iterable[er.RegistryEntry]) -> Non
             machine.equipment[key] = entry.entity_id
 
 
+def weight_key(entry: er.RegistryEntry, device: dr.DeviceEntry | None) -> str | None:
+    """The attribute of Bambu Lab's print weight that tells the grams printed from this slot."""
+    if entry.platform != "bambu_lab":
+        return None
+    if match := re.search(r"_ExternalSpool(\d*)_external_spool$", entry.unique_id):
+        return f"External Spool {match[1]}".strip()
+    slot = re.search(r"_tray_(\d+)$", entry.unique_id)
+    unit = re.search(r"_(AMS_\w+)$", (device and device.name) or "")
+    if slot is None or unit is None:
+        return None
+    number = unit[1].removeprefix("AMS_")
+    if number.isdigit() and int(number) >= 128:  # an AMS HT holds one spool, and is numbered from 128
+        return f"AMS HT {int(number) - 127}"
+    return f"{unit[1].replace('_', ' ')} Tray {slot[1]}"
+
+
 def _words(entry: er.RegistryEntry) -> str:
     object_id = entry.entity_id.split(".", 1)[1]
     parts = [object_id, entry.translation_key or "", (entry.original_name or "").lower().replace(" ", "_")]
