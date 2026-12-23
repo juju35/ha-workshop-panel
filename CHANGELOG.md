@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+- Name each unit of a Bambu Lab printer after its real model (« AMS 2 Pro 1 », « AMS HT 1 », « AMS Lite 1 »…) instead of « AMS » and an internal number (« AMS 1 », « AMS 128 »). A name given in Home Assistant is kept.
+
 ## 1.7.1 - 2026-12-22
 
 ### Fixes

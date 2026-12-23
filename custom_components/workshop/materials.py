@@ -13,6 +13,9 @@ from homeassistant.helpers import entity_registry as er
 from .machines import Machine, finite, minutes, number
 
 TagIndex = dict[str, int | None]
+AMS_HT_FIRST = 128  # Bambu Lab numbers the AMS from 1 and the AMS HT from 128
+AMS_LITE_BUILT_IN = 17  # the only AMS Lite of an A2L: a bus address, not a count
+AMS_LAST = 1000  # after the numbered units
 
 
 def _tag(value: Any) -> str:
@@ -66,11 +69,30 @@ def tray(state: State) -> dict[str, Any] | None:
     }
 
 
+def _ams_name(device: dr.DeviceEntry) -> tuple[int, str] | None:
+    """The place and the name of a Bambu Lab unit: its real model, then its number on the printer.
+
+    The integration names it « H2C_<serial>_AMS_<number> ». None when that is not its name, or when the user named it.
+    """
+    match = re.search(r"(?:^|_)AMS_(\w+)$", device.name or "", re.IGNORECASE)
+    if device.name_by_user or not match:
+        return None
+    model = device.model if (device.model or "").startswith("AMS") else None
+    if not match[1].isdecimal():  # built into the printer and named after its model (AMS 3H, AMS 3P)
+        return (AMS_LAST, model) if model else None
+    number = int(match[1])
+    if number >= AMS_HT_FIRST:
+        return number, f"{model or 'AMS HT'} {number - AMS_HT_FIRST + 1}"
+    if model == "AMS Lite" and number == AMS_LITE_BUILT_IN:
+        return number, model
+    return number, f"{model or 'AMS'} {number}"
+
+
 def loaded_units(hass: HomeAssistant, machine: Machine) -> list[dict[str, Any]]:
     """The units of a machine and their slots: its own trays (external spool) and those of its sub-devices."""
     dev_reg = dr.async_get(hass)
     ent_reg = er.async_get(hass)
-    units: list[dict[str, Any]] = []
+    units: list[tuple[int, dict[str, Any]]] = []
     for device_id in [machine.device_id, *machine.sub_devices]:
         if not device_id:
             continue
@@ -122,23 +144,17 @@ def loaded_units(hass: HomeAssistant, machine: Machine) -> list[dict[str, Any]]:
                 slots.append(slot)
         if slots:
             name = (device.name_by_user or device.name) if device and device_id != machine.device_id else None
-            if (
-                device
-                and not device.name_by_user
-                and machine.integration == "bambu_lab"
-                and (match := re.search(r"(?:^|_)AMS_(\d+)$", name or "", re.IGNORECASE))
-            ):
-                name = f"AMS {match[1]}"
+            order = AMS_LAST
+            if name and device and machine.integration == "bambu_lab" and (known := _ams_name(device)):
+                order, name = known
             unit = {"name": name, "temperature": temperature, "humidity": humidity, "slots": slots}
             unit["sensors"] = sensors
             if "active" in drying:
                 if device and device_id != machine.device_id and device.model in ("AMS 2 Pro", "AMS HT", "AMS 3H"):
                     drying.update(device=device_id, model=device.model)
                 unit["drying"] = drying
-            units.append(unit)
-    if machine.integration == "bambu_lab":
-        units.sort(key=lambda u: int(m[1]) if (m := re.fullmatch(r"AMS (\d+)", u["name"] or "")) else 10000)
-    return units
+            units.append((order, unit))
+    return [unit for _, unit in sorted(units, key=lambda u: u[0])]
 
 
 def _spoolman(states: Iterable[State], ent_reg: er.EntityRegistry) -> list[dict[str, Any]]:

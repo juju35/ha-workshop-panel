@@ -8,8 +8,34 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.workshop.machines import all_machines
+from custom_components.workshop.machines import Machine, all_machines
 from custom_components.workshop.materials import _color, kg_price, link_trays, loaded_units, low_stock, stock
+
+
+def _bambu_units(hass: HomeAssistant, units: list[tuple[str, str | None]]) -> tuple[Machine, dict[str, str]]:
+    """An H2C with these units (end of the device's name, model), a spool in each; their device ids."""
+    entry = MockConfigEntry(domain="bambu_lab")
+    entry.add_to_hass(hass)
+    devs = dr.async_get(hass)
+    reg = er.async_get(hass)
+    printer = devs.async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={("bambu_lab", "p")}, name="H2C", model="H2C"
+    )
+    reg.async_get_or_create("sensor", "bambu_lab", "s", suggested_object_id="h2c_print_status", device_id=printer.id)
+    devices = {}
+    for suffix, model in units:
+        name = f"H2C_SN_{suffix}"
+        ams = devs.async_get_or_create(
+            config_entry_id=entry.entry_id, identifiers={("bambu_lab", name)}, name=name, model=model
+        )
+        devs.async_update_device(ams.id, via_device_id=printer.id)
+        devices[suffix] = ams.id
+        reg.async_get_or_create(
+            "sensor", "bambu_lab", name, suggested_object_id=name, device_id=ams.id, translation_key="tray"
+        )
+        hass.states.async_set(f"sensor.{name.lower()}", "PLA", {"type": "PLA", "color": "#eeeeee"})
+    (machine,) = all_machines(hass, {})
+    return machine, devices
 
 
 async def test_ams_units(hass: HomeAssistant) -> None:
@@ -48,6 +74,39 @@ async def test_ams_units(hass: HomeAssistant) -> None:
     assert units[0]["name"] == "AMS 1" and units[0]["humidity"] == 28
     slot = units[0]["slots"][0]
     assert slot["color"] == "#16A34A" and slot["material"] == "PLA" and slot["remain_pct"] == 40 and slot["active"]
+
+
+@pytest.mark.parametrize(
+    ("suffix", "model", "shown"),
+    [
+        ("AMS_1", "AMS", "AMS 1"),
+        ("AMS_1", "AMS Lite", "AMS Lite 1"),
+        ("AMS_17", "AMS Lite", "AMS Lite"),
+        ("AMS_2", "AMS 2 Pro", "AMS 2 Pro 2"),
+        ("AMS_129", "AMS HT", "AMS HT 2"),
+        ("AMS_3H", "AMS 3H", "AMS 3H"),
+        ("AMS_2", None, "AMS 2"),
+        ("AMS_128", None, "AMS HT 1"),
+        ("AMS_2", "Unknown", "AMS 2"),
+    ],
+)
+async def test_ams_model_names(hass: HomeAssistant, suffix: str, model: str | None, shown: str) -> None:
+    machine, _ = _bambu_units(hass, [(suffix, model)])
+    assert [u["name"] for u in loaded_units(hass, machine)] == [shown]
+
+
+async def test_ams_names_order_and_user_name(hass: HomeAssistant) -> None:
+    """The units follow the printer's numbers; a name given by the user is kept, and no id changes."""
+    machine, devices = _bambu_units(
+        hass, [("AMS_129", "AMS HT"), ("AMS_128", "AMS HT"), ("AMS_2", "AMS 2 Pro"), ("AMS_1", "AMS 2 Pro")]
+    )
+    units = loaded_units(hass, machine)
+    assert [u["name"] for u in units] == ["AMS 2 Pro 1", "AMS 2 Pro 2", "AMS HT 1", "AMS HT 2"]
+    assert units[2]["slots"][0]["entity_id"] == "sensor.h2c_sn_ams_128"
+
+    dr.async_get(hass).async_update_device(devices["AMS_128"], name_by_user="Dryer_AMS_128")
+    names = [u["name"] for u in loaded_units(hass, machine)]
+    assert names == ["AMS 2 Pro 1", "AMS 2 Pro 2", "AMS HT 2", "Dryer_AMS_128"]
 
 
 async def test_stock(hass: HomeAssistant) -> None:
