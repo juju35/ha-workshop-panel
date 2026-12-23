@@ -3,12 +3,8 @@
 ## Unreleased
 
 ### Fixes
-- Name each unit of a Bambu Lab printer after its real model (« AMS 2 Pro 1 », « AMS HT 1 », « AMS Lite 1 »…) instead of « AMS » and an internal number (« AMS 1 », « AMS 128 »). A name given in Home Assistant is kept.
-
-## 1.7.2 - 2026-12-23
-
-### Fixes
 - Count a job at the price of the spools it prints with, each for its share of the weight, instead of the average price of the whole Spoolman stock. A loaded spool takes the price of the stock's spools of the same material and colour, else of the same material.
+- Name each unit of a Bambu Lab printer after its real model (« AMS 2 Pro 1 », « AMS HT 1 », « AMS Lite 1 »…) instead of « AMS » and an internal number (« AMS 1 », « AMS 128 »). A name given in Home Assistant is kept.
 
 ## 1.7.1 - 2026-12-22
 
