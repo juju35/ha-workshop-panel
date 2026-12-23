@@ -217,7 +217,7 @@ The screenshots are rendered by `python scripts/screenshots.py` (Playwright, moc
 ### Releasing
 
 1. Bump the version in `custom_components/workshop/manifest.json`, `custom_components/workshop/const.py` (`VERSION`) and `src/workshop-panel/constants.js` (`WORKSHOP_PANEL_VERSION`), and add a `## <version>` section at the top of [CHANGELOG.md](https://github.com/juju35/ha-workshop-panel/blob/main/CHANGELOG.md)
-2. Merge a `feat` or `fix` pull request: the **Release** workflow creates the tag and the release with the changelog as notes (other bumps: `gh workflow run release.yml`)
+2. Merge to `main`, then run the **Release** workflow by hand (`gh workflow run release.yml`): it creates the tag and the release with the changelog as notes (other bumps: `gh workflow run release.yml`)
 
 ## Translations
 
