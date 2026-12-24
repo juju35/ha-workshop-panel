@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.7.2 - 2026-12-24
 
 ### Fixes
 - Count a job at the price of the spools it prints with, each for its share of the weight, instead of the average price of the whole Spoolman stock. A loaded spool takes the price of the stock's spools of the same material and colour, else of the same material.
