@@ -627,8 +627,8 @@ def open_panel(browser, theme: str, tab: str, width: int = WIDTH, view: dict | N
     page = browser.new_page(
         viewport={"width": width, "height": 900}, device_scale_factor=1, timezone_id="UTC", locale="en-GB"
     )
-    page.add_init_script(FREEZE % {"now": NOW})
     page.set_content(PAGE % {"width": width})
+    page.evaluate(FREEZE % {"now": NOW})  # not an init script: set_content() does not navigate, so it would never run
     vars_ = ";".join(f"{k}:{v}" for k, v in THEMES[theme].items())
     page.evaluate(f"document.body.setAttribute('style', '{vars_}')")
     page.add_script_tag(content=PANEL_JS)
