@@ -405,6 +405,11 @@ class WorkshopManager:
         for row in rows:
             identity = row.get("spool_id") or row["name"]
             key = f"{row['source']}:{row['entity_id']}:{identity}"
+            # Before 1.8.0 SpoolTracker's spools were Filament Manager's: do not tell them again.
+            if row["source"] == "spooltracker" and (
+                told := sent.pop(f"filament_manager:{key.partition(':')[2]}", None)
+            ):
+                sent.setdefault(key, told)
             # An empty spool is not "low" in the panel, but it still deserves a notification.
             grams = row["remaining_g"]
             if grams is None or grams >= low:

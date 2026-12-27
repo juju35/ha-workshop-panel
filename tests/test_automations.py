@@ -58,3 +58,24 @@ async def test_month_cost_resets_on_the_first(hass: HomeAssistant) -> None:
     assert state is not None
     reset = dt_util.parse_datetime(state.attributes["last_reset"])
     assert reset is not None and dt_util.as_local(reset).day == 1 and dt_util.as_local(reset).hour == 0
+
+
+async def test_a_low_spooltracker_spool_is_not_told_again_after_the_update(hass: HomeAssistant, hass_storage) -> None:
+    sent: list[ServiceCall] = async_mock_service(hass, "notify", "phone")
+    told = dt_util.utcnow().isoformat()
+    spools = "sensor.spooltracker_available_spools"
+    hass_storage[k.STORAGE_KEY] = {
+        "version": k.STORAGE_VERSION,
+        "data": {"low_sent": {f"filament_manager:{spools}:a": told}},
+    }
+    hass.states.async_set(
+        spools,
+        "2",
+        {"spools": [{"id": "a", "name": "Told", "remaining_g": 40}, {"id": "b", "name": "New", "remaining_g": 40}]},
+    )
+    entry = MockConfigEntry(domain=DOMAIN, title="Workshop", data={}, options={k.CONF_NOTIFY: "notify.phone"})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert [("New" in str(call.data), "Told" in str(call.data)) for call in sent] == [(True, False)]
+    assert entry.runtime_data.data["low_sent"][f"spooltracker:{spools}:a"] == told

@@ -20,7 +20,29 @@ AMS_LAST = 1000  # after the numbered units
 # The two sensors that the HA Filament SpoolTracker app publishes, always under these ids.
 SPOOLTRACKER_SPOOLS = "sensor.spooltracker_available_spools"
 SPOOLTRACKER_ACTIVE = "sensor.spooltracker_active_spool_remaining_g"
+# The colors to pick from in the app: the ones its spools have.
+SPOOLTRACKER_COLORS = (
+    "#ffffff",
+    "#1a1a1a",
+    "#808080",
+    "#d62828",
+    "#f77f00",
+    "#fcbf49",
+    "#2d6a4f",
+    "#80b918",
+    "#1d3557",
+    "#48cae4",
+    "#7b2cbf",
+    "#ff69b4",
+    "#6f4518",
+    "#d4a373",
+    "#c0c0c0",
+    "#c9a227",
+    "#e8e8e8",
+)
 GREY_CHROMA = 0.12  # under it a color is a white, a grey or a black
+COLOR_GAP_MAX = 0.8
+COLOR_MARGIN = 0.17  # two gaps closer than this do not tell two colors apart
 
 
 def _tag(value: Any) -> str:
@@ -330,17 +352,40 @@ def _hls(color: str | None) -> tuple[float, float, float] | None:
     return hue * 360, lightness, max(red, green, blue) - min(red, green, blue)
 
 
-def _close_color(one: str | None, other: str | None) -> bool:
-    """SpoolTracker only knows 17 preset colors: compare the shade with the filament's real one, not the code."""
+def _color_gap(one: str | None, other: str | None) -> float | None:
+    """How far apart two colors are, by hue then lightness; None between a grey and a real color."""
     a, b = _hls(one), _hls(other)
-    if a is None or b is None:
-        return False
-    if (a[2] < GREY_CHROMA) != (b[2] < GREY_CHROMA):
-        return False
+    if a is None or b is None or (a[2] < GREY_CHROMA) != (b[2] < GREY_CHROMA):
+        return None
+    lightness = abs(a[1] - b[1])
     if a[2] < GREY_CHROMA:
-        return abs(a[1] - b[1]) <= 0.25
-    gap = abs(a[0] - b[0])
-    return min(gap, 360 - gap) <= 25 and abs(a[1] - b[1]) <= 0.4
+        return lightness
+    hue = abs(a[0] - b[0])
+    return min(hue, 360 - hue) / 50 + lightness
+
+
+def _preset_gap(filament: str | None, preset: str | None) -> float | None:
+    """The gap between a filament's real color and the preset picked in SpoolTracker; None when it is not that one.
+
+    The presets are far from the real colors (Bambu's yellow is nearer to « Gold » than to « Yellow »), hence a margin.
+    """
+    gap = _color_gap(filament, preset)
+    if gap is None or gap > COLOR_GAP_MAX:
+        return None
+    nearest = min(g for p in (*SPOOLTRACKER_COLORS, preset) if (g := _color_gap(filament, p)) is not None)
+    return gap if gap <= nearest + COLOR_MARGIN else None
+
+
+def _pick_slot(slots: list[dict[str, Any]], color: str | None) -> dict[str, Any] | None:
+    """The slot holding this color: the clearly nearest one, or among same colors the one in use; None when in doubt."""
+    fits = sorted(((g, s) for s in slots if (g := _preset_gap(s["color"], color)) is not None), key=lambda f: f[0])
+    if not fits:
+        return None
+    near = [slot for gap, slot in fits if gap <= fits[0][0] + COLOR_MARGIN]
+    if len({slot["color"].lower() for slot in near}) > 1:
+        return None
+    in_use = [slot for slot in near if slot["active"]] or near
+    return in_use[0] if len(in_use) == 1 else None
 
 
 def _base_material(material: Any) -> str:
@@ -349,27 +394,47 @@ def _base_material(material: Any) -> str:
     return "PA" if base == "NYLON" else base
 
 
-def _on_printer(printer: str, name: str) -> bool:
-    """SpoolTracker's printer is this machine; a variant of the app adds the slot after the name."""
-    printer, name = printer.casefold().strip(), name.casefold().strip()
-    return bool(name) and (printer == name or printer.startswith(f"{name} "))
+def _slug(text: str) -> str:
+    return re.sub(r"\W+", "_", text.casefold()).strip("_")
+
+
+def _printer_view(printer: str, views: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The machine SpoolTracker calls `printer`; None when it could be several.
+
+    By default the app names a printer after its entities (« p1s 01p00a123 » for sensor.p1s_01p00a123_print_status);
+    the panel shortens such a name to the model, which two printers can share: the entities come first. A variant of
+    the app adds the slot after the name.
+    """
+    wanted = _slug(printer)
+    if not wanted:
+        return None
+    keys = [
+        (v, v["entities"].get("status", "").partition(".")[2].removesuffix("_print_status"), _slug(v["name"]))
+        for v in views
+    ]
+    for found in (
+        [v for v, prefix, _ in keys if prefix == wanted],
+        [v for v, _, name in keys if name == wanted],
+    ):
+        if found:
+            return found[0] if len(found) == 1 else None
+    starts = [(max((len(k) for k in key if k and wanted.startswith(f"{k}_")), default=0), v) for v, *key in keys]
+    longest = max((length for length, _ in starts), default=0)
+    found = [v for length, v in starts if length and length == longest]
+    return found[0] if len(found) == 1 else None
 
 
 def link_spooltracker(views: list[dict[str, Any]], rows: list[dict[str, Any]]) -> None:
     """Link the spools SpoolTracker says are loaded to their slot, so that they count once.
 
-    It tells the printer but not the slot: the slot in use when it holds that material and color, else the only one
-    that does. Without a clear slot the spool keeps its own card.
+    It tells the printer but not the slot, which is found by material and color. A wrong slot would show the grams of
+    another spool: without a clear one, the spool keeps its own card.
     """
     loaded = [(i, r) for i, r in enumerate(rows) if r["source"] == "spooltracker" and r["on_machine"]]
     printers = [v for v in views if v["integration"] == "bambu_lab"]
     alone = len(printers) == 1 and len({r["location"] for _, r in loaded}) == 1
     for index, row in loaded:
-        # The longest name first: « P1S » is also the start of « P1S office ».
-        named = sorted(
-            (v for v in printers if _on_printer(row["location"], v["name"])), key=lambda v: len(v["name"]), reverse=True
-        )
-        view = named[0] if named else printers[0] if alone else None
+        view = printers[0] if alone else _printer_view(row["location"], printers)
         if view is None or view["hidden"]:
             continue
         slots = [
@@ -379,16 +444,15 @@ def link_spooltracker(views: list[dict[str, Any]], rows: list[dict[str, Any]]) -
             if not slot["empty"]
             and slot.get("stock_index") is None
             and _base_material(slot["material"]) == _base_material(row["material"])
-            and _close_color(slot["color"], row["color"])
         ]
-        slots = [slot for slot in slots if slot["active"]] or slots
-        if len(slots) != 1:
+        slot = _pick_slot(slots, row["color"])
+        if slot is None:
             continue
-        slots[0]["stock_index"] = index
+        slot["stock_index"] = index
         if row["remaining_g"] is not None:
-            slots[0]["grams"] = row["remaining_g"]
-        if row["pct"] is not None:
-            slots[0]["remain_pct"] = row["pct"]
+            slot["grams"] = row["remaining_g"]
+            # Never the printer's percentage beside the app's grams: they would not agree.
+            slot["remain_pct"] = row["pct"]
 
 
 def kg_price(rows: list[dict[str, Any]], default: float) -> float:

@@ -242,6 +242,13 @@ test("a SpoolTracker spool without a clear slot keeps its card, on its printer",
   assert.match(html, /class="tag on">P1S workshop</);
   assert.match(html, /class="tag">SpoolTracker</);
   assert.match(html, /data-source="spooltracker" aria-pressed="false">SpoolTracker · 2</);
+  // On a machine, in an unknown slot: neither in the AMS nor outside it
+  assert.match(html, /data-source="ams" aria-pressed="false">[^<]+ · 0</);
+  assert.match(html, /data-source="outside" aria-pressed="false">[^<]+ · 1</);
+  // Once linked, the app's grams never come with the printer's percentage
+  p._view.machines[0].units = [{ name: "AMS", slots: [{ stock_index: 0, empty: false, grams: 396, remain_pct: 12 }] }];
+  const [linked] = p._allSpools();
+  assert.deepEqual([linked.remaining_g, linked.pct], [396, null]);
 });
 
 test("drying keeps telemetry visible and rechecks the printer lock at confirmation", async () => {

@@ -12,14 +12,15 @@ export class WorkshopMaterials {
           if (s.empty) return;
           const item = stock[s.stock_index];
           if (item) loaded.add(s.stock_index);
+          const left = item?.remaining_g ?? null;
           rows.push({
             source: item?.source || "ams",
             name: item?.name || s.name || s.material,
             vendor: item?.vendor || "",
             material: item?.material || s.material,
             color: item?.color || s.color,
-            remaining_g: item?.remaining_g ?? s.grams,
-            pct: item?.pct ?? s.remain_pct,
+            remaining_g: left ?? s.grams,
+            pct: item?.pct ?? (item?.source === "spooltracker" && left !== null ? null : s.remain_pct),
             place: `${u.name || m.name} · ${i + 1}`,
             loaded: true,
             inAms: !s.external,
@@ -47,7 +48,8 @@ export class WorkshopMaterials {
     const filters = new Map([["all", candidates]]);
     if (all.some((r) => r.loaded) || ["ams", "outside"].includes(ui.source)) {
       filters.set("ams", candidates.filter((r) => r.inAms));
-      filters.set("outside", candidates.filter((r) => !r.inAms));
+      // A spool on a machine without a known slot is in neither: it may well be in the AMS.
+      filters.set("outside", candidates.filter((r) => !r.inAms && !r.on_machine));
     }
     if (all.some((r) => r.remaining_g === 0) || ui.source === "empty") {
       filters.set("empty", candidates.filter((r) => r.remaining_g === 0));
