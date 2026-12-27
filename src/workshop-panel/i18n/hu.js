@@ -102,6 +102,7 @@ export default {
   rotate_tray: "Tekercsek forgatása",
   source_spoolman: "Spoolman",
   source_filament_manager: "Filament Manager",
+  source_spooltracker: "SpoolTracker",
   spools_n: "Tekercsek · {n}",
   no_spool: "Nincs megjeleníthető tekercs. Kapcsoljon be egy forrást a Beállításokban.",
   period_today: "Ma",

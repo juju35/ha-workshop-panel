@@ -102,6 +102,7 @@ export default {
   rotate_tray: "Rodar bobinas",
   source_spoolman: "Spoolman",
   source_filament_manager: "Filament Manager",
+  source_spooltracker: "SpoolTracker",
   spools_n: "Bobinas · {n}",
   no_spool: "Nenhuma bobina a mostrar. Ative uma origem nas Definições.",
   period_today: "Hoje",

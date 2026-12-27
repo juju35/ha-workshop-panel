@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.workshop.const import DOMAIN
+from custom_components.workshop.const import CONF_SOURCES, DOMAIN
 
 
 async def _setup(hass: HomeAssistant) -> MockConfigEntry:
@@ -135,3 +136,22 @@ async def test_single_instance(hass: HomeAssistant) -> None:
     await _setup(hass)
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     assert result["type"] == "abort" and result["reason"] == "single_instance_allowed"
+
+
+@pytest.mark.parametrize(
+    ("saved", "migrated"),
+    [
+        (["ams", "filament_manager"], ["ams", "filament_manager", "spooltracker"]),
+        (["ams", "spoolman"], ["ams", "spoolman"]),  # its spools were hidden with Filament Manager's
+        (None, None),
+    ],
+)
+async def test_saved_sources_keep_spooltracker(
+    hass: HomeAssistant, saved: list[str] | None, migrated: list[str] | None
+) -> None:
+    options = {CONF_SOURCES: saved} if saved else {}
+    entry = MockConfigEntry(domain=DOMAIN, title="Workshop", data={}, options=options, version=1, minor_version=1)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.minor_version == 2
+    assert entry.options.get(CONF_SOURCES) == migrated

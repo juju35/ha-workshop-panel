@@ -228,6 +228,22 @@ test("linked AMS spools count once and remain visible in both source filters", (
   assert.equal(p._allSpools().length, 58);
 });
 
+test("a SpoolTracker spool without a clear slot keeps its card, on its printer", () => {
+  const p = new Panel();
+  p.hass = mockHass("en");
+  p._view = mockView();
+  p._view.machines.forEach((m) => { m.units = []; });
+  const spool = { source: "spooltracker", material: "PLA", color: "#2d6a4f", remaining_g: 396, pct: null };
+  p._view.stock = [
+    { ...spool, name: "PLA - Green", location: "P1S workshop", on_machine: true },
+    { ...spool, name: "PLA - Lime", location: "", on_machine: false },
+  ];
+  const html = p._materialsTab();
+  assert.match(html, /class="tag on">P1S workshop</);
+  assert.match(html, /class="tag">SpoolTracker</);
+  assert.match(html, /data-source="spooltracker" aria-pressed="false">SpoolTracker · 2</);
+});
+
 test("drying keeps telemetry visible and rechecks the printer lock at confirmation", async () => {
   const p = new Panel();
   const calls = [];

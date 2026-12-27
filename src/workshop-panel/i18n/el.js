@@ -102,6 +102,7 @@ export default {
   rotate_tray: "Περιστροφή καρουλιών",
   source_spoolman: "Spoolman",
   source_filament_manager: "Filament Manager",
+  source_spooltracker: "SpoolTracker",
   spools_n: "Καρούλια · {n}",
   no_spool: "Κανένα καρούλι προς εμφάνιση. Ενεργοποιήστε μια πηγή στις Ρυθμίσεις.",
   period_today: "Σήμερα",

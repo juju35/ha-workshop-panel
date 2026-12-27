@@ -1,7 +1,8 @@
-"""Materials: the spools loaded in the machines (AMS, CFS, ACE…) and the stock (Spoolman, Filament Manager)."""
+"""Materials: the spools loaded in the machines (AMS, CFS…) and the stock (Spoolman, Filament Manager, SpoolTracker)."""
 
 from __future__ import annotations
 
+import colorsys
 import re
 from collections.abc import Iterable, Mapping
 from typing import Any
@@ -16,6 +17,10 @@ TagIndex = dict[str, int | None]
 AMS_HT_FIRST = 128  # Bambu Lab numbers the AMS from 1 and the AMS HT from 128
 AMS_LITE_BUILT_IN = 17  # the only AMS Lite of an A2L: a bus address, not a count
 AMS_LAST = 1000  # after the numbered units
+# The two sensors that the HA Filament SpoolTracker app publishes, always under these ids.
+SPOOLTRACKER_SPOOLS = "sensor.spooltracker_available_spools"
+SPOOLTRACKER_ACTIVE = "sensor.spooltracker_active_spool_remaining_g"
+GREY_CHROMA = 0.12  # under it a color is a white, a grey or a black
 
 
 def _tag(value: Any) -> str:
@@ -196,6 +201,8 @@ def _filament_manager(states: Iterable[State]) -> list[dict[str, Any]]:
         spools = state.attributes.get("spools")
         if state.domain != "sensor" or not isinstance(spools, list) or "low_stock" in state.entity_id:
             continue
+        if state.entity_id == SPOOLTRACKER_SPOOLS:  # a source of its own
+            continue
         for position, spool in enumerate(spools):
             if not isinstance(spool, dict):
                 continue
@@ -234,6 +241,39 @@ def _filament_manager(states: Iterable[State]) -> list[dict[str, Any]]:
     return rows
 
 
+def _spooltracker(hass: HomeAssistant) -> list[dict[str, Any]]:
+    """The spools of the HA Filament SpoolTracker app; only its active spool tells its initial weight."""
+    state = hass.states.get(SPOOLTRACKER_SPOOLS)
+    spools = state.attributes.get("spools") if state else None
+    if not isinstance(spools, list):
+        return []
+    active = hass.states.get(SPOOLTRACKER_ACTIVE)
+    details = active.attributes if active else {}
+    rows = []
+    for spool in spools:
+        if not isinstance(spool, dict):
+            continue
+        in_use = spool.get("id") is not None and spool["id"] == details.get("spool_id")
+        printer = str(spool.get("loaded_on_printer_name") or "")
+        rows.append(
+            {
+                "source": "spooltracker",
+                "entity_id": SPOOLTRACKER_SPOOLS,
+                "spool_id": spool.get("id"),
+                "name": spool.get("name") or spool.get("filament_type") or "",
+                "vendor": "",
+                "material": spool.get("filament_type") or "",
+                "color": _color(spool.get("color_hex") or spool.get("color")),
+                "remaining_g": finite(spool.get("remaining_g")),
+                "initial_g": finite(details.get("initial_grams")) if in_use else None,
+                "price": None,
+                "location": printer,
+                "on_machine": bool(printer),
+            }
+        )
+    return rows
+
+
 def stock(hass: HomeAssistant, sources: Iterable[str], tags: TagIndex | None = None) -> list[dict[str, Any]]:
     """The spools in stock from the sources turned on."""
     sources = set(sources)
@@ -243,6 +283,8 @@ def stock(hass: HomeAssistant, sources: Iterable[str], tags: TagIndex | None = N
         rows += _spoolman(states, er.async_get(hass))
     if "filament_manager" in sources:
         rows += _filament_manager(states)
+    if "spooltracker" in sources:
+        rows += _spooltracker(hass)
     for index, row in enumerate(rows):
         # Only the row index travels to the browser. Never expose a raw RFID.
         tag = row.pop("_tag", None)
@@ -277,6 +319,76 @@ def link_trays(hass: HomeAssistant, views: list[dict[str, Any]], rows: list[dict
             slot["grams"] = row["remaining_g"]
         if row["pct"] is not None:
             slot["remain_pct"] = row["pct"]
+
+
+def _hls(color: str | None) -> tuple[float, float, float] | None:
+    """Hue (degrees), lightness and chroma of a #RRGGBB color."""
+    if not color or not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
+        return None
+    red, green, blue = (int(color[i : i + 2], 16) / 255 for i in (1, 3, 5))
+    hue, lightness, _ = colorsys.rgb_to_hls(red, green, blue)
+    return hue * 360, lightness, max(red, green, blue) - min(red, green, blue)
+
+
+def _close_color(one: str | None, other: str | None) -> bool:
+    """SpoolTracker only knows 17 preset colors: compare the shade with the filament's real one, not the code."""
+    a, b = _hls(one), _hls(other)
+    if a is None or b is None:
+        return False
+    if (a[2] < GREY_CHROMA) != (b[2] < GREY_CHROMA):
+        return False
+    if a[2] < GREY_CHROMA:
+        return abs(a[1] - b[1]) <= 0.25
+    gap = abs(a[0] - b[0])
+    return min(gap, 360 - gap) <= 25 and abs(a[1] - b[1]) <= 0.4
+
+
+def _base_material(material: Any) -> str:
+    """PLA from « PLA Basic », PETG from « PETG-CF », PA (Nylon) from « PA6-CF »."""
+    base = re.split(r"[-+ ]", str(material or "").strip().upper())[0].rstrip("0123456789")
+    return "PA" if base == "NYLON" else base
+
+
+def _on_printer(printer: str, name: str) -> bool:
+    """SpoolTracker's printer is this machine; a variant of the app adds the slot after the name."""
+    printer, name = printer.casefold().strip(), name.casefold().strip()
+    return bool(name) and (printer == name or printer.startswith(f"{name} "))
+
+
+def link_spooltracker(views: list[dict[str, Any]], rows: list[dict[str, Any]]) -> None:
+    """Link the spools SpoolTracker says are loaded to their slot, so that they count once.
+
+    It tells the printer but not the slot: the slot in use when it holds that material and color, else the only one
+    that does. Without a clear slot the spool keeps its own card.
+    """
+    loaded = [(i, r) for i, r in enumerate(rows) if r["source"] == "spooltracker" and r["on_machine"]]
+    printers = [v for v in views if v["integration"] == "bambu_lab"]
+    alone = len(printers) == 1 and len({r["location"] for _, r in loaded}) == 1
+    for index, row in loaded:
+        # The longest name first: « P1S » is also the start of « P1S office ».
+        named = sorted(
+            (v for v in printers if _on_printer(row["location"], v["name"])), key=lambda v: len(v["name"]), reverse=True
+        )
+        view = named[0] if named else printers[0] if alone else None
+        if view is None or view["hidden"]:
+            continue
+        slots = [
+            slot
+            for unit in view["units"]
+            for slot in unit["slots"]
+            if not slot["empty"]
+            and slot.get("stock_index") is None
+            and _base_material(slot["material"]) == _base_material(row["material"])
+            and _close_color(slot["color"], row["color"])
+        ]
+        slots = [slot for slot in slots if slot["active"]] or slots
+        if len(slots) != 1:
+            continue
+        slots[0]["stock_index"] = index
+        if row["remaining_g"] is not None:
+            slots[0]["grams"] = row["remaining_g"]
+        if row["pct"] is not None:
+            slots[0]["remain_pct"] = row["pct"]
 
 
 def kg_price(rows: list[dict[str, Any]], default: float) -> float:

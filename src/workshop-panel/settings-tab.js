@@ -26,7 +26,7 @@ export class WorkshopSettings {
     const notify = ["", ...new Set([...(saved ? [saved] : []), ...notifiers])]
       .map((s) => `<option value="${wsEsc(s)}" ${s === saved ? "selected" : ""}>${wsEsc(s || this._t("notify_none"))}</option>`)
       .join("");
-    const sources = ["ams", "spoolman", "filament_manager"]
+    const sources = ["ams", "spoolman", "filament_manager", "spooltracker"]
       .map((s) => `<label class="trow"><span class="grow"><strong>${this._t(`source_${s}`)}</strong></span><input type="checkbox" class="switch" name="source_${s}" ${o.sources.includes(s) ? "checked" : ""}></label>`)
       .join("");
     const hide = ["off", "everyone"].map((h) => `<option value="${h}" ${o.hide_header === h ? "selected" : ""}>${this._t(`hide_header_${h}`)}</option>`).join("");

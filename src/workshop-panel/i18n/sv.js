@@ -102,6 +102,7 @@ export default {
   rotate_tray: "Rotera spolar",
   source_spoolman: "Spoolman",
   source_filament_manager: "Filament Manager",
+  source_spooltracker: "SpoolTracker",
   spools_n: "Spolar · {n}",
   no_spool: "Inga spolar att visa. Slå på en källa i Inställningar.",
   period_today: "I dag",

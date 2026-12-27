@@ -102,6 +102,7 @@ export default {
   rotate_tray: "Rotire bobine",
   source_spoolman: "Spoolman",
   source_filament_manager: "Filament Manager",
+  source_spooltracker: "SpoolTracker",
   spools_n: "Bobine · {n}",
   no_spool: "Nicio bobină de afișat. Activați o sursă în Setări.",
   period_today: "Astăzi",

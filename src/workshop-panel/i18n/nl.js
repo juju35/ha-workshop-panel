@@ -102,6 +102,7 @@ export default {
   rotate_tray: "Spoelen draaien",
   source_spoolman: "Spoolman",
   source_filament_manager: "Filament Manager",
+  source_spooltracker: "SpoolTracker",
   spools_n: "Spoelen · {n}",
   no_spool: "Geen spoel om te tonen. Zet een bron aan in Instellingen.",
   period_today: "Vandaag",

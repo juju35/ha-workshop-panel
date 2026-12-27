@@ -102,6 +102,7 @@ export default {
   rotate_tray: "Otáčať cievky",
   source_spoolman: "Spoolman",
   source_filament_manager: "Filament Manager",
+  source_spooltracker: "SpoolTracker",
   spools_n: "Cievky · {n}",
   no_spool: "Žiadne cievky na zobrazenie. Zapnite zdroj v Nastaveniach.",
   period_today: "Dnes",

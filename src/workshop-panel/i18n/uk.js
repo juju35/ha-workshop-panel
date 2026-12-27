@@ -102,6 +102,7 @@ export default {
   rotate_tray: "Обертати котушки",
   source_spoolman: "Spoolman",
   source_filament_manager: "Filament Manager",
+  source_spooltracker: "SpoolTracker",
   spools_n: "Котушки · {n}",
   no_spool: "Немає котушок для показу. Увімкніть джерело в Налаштуваннях.",
   period_today: "Сьогодні",

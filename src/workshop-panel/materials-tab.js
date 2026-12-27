@@ -26,7 +26,7 @@ export class WorkshopMaterials {
           });
         });
     stock.forEach((r, i) => {
-      if (!loaded.has(i)) rows.push({ ...r, place: r.location || this._t(`source_${r.source}`), loaded: false });
+      if (!loaded.has(i)) rows.push({ ...r, place: r.location || this._t(`source_${r.source}`), loaded: Boolean(r.on_machine) });
     });
     return rows;
   }

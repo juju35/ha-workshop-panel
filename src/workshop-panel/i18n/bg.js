@@ -102,6 +102,7 @@ export default {
   rotate_tray: "Въртене на ролките",
   source_spoolman: "Spoolman",
   source_filament_manager: "Filament Manager",
+  source_spooltracker: "SpoolTracker",
   spools_n: "Макари · {n}",
   no_spool: "Няма макари за показване. Включете източник в Настройки.",
   period_today: "Днес",

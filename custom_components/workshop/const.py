@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Final
 
 DOMAIN: Final = "workshop"
-VERSION: Final = "1.7.2"
+VERSION: Final = "1.8.0"
 PANEL_URL: Final = "workshop"
 PANEL_ICON: Final = "mdi:hammer-wrench"
 STORAGE_VERSION: Final = 1
@@ -101,9 +101,9 @@ CONF_HIDE_HEADER: Final = "hide_header"  # "off" | "everyone" (the panel is for 
 CONF_PHONE_HEADER: Final = "phone_header"
 PHONE_HEADERS: Final = ("normal", "tall")
 CONF_BADGE: Final = "badge"
-CONF_SOURCES: Final = "sources"  # material sources turned on: ams, spoolman, filament_manager
+CONF_SOURCES: Final = "sources"  # material sources turned on: ams, spoolman, filament_manager, spooltracker
 
-SOURCES: Final = ("ams", "spoolman", "filament_manager")
+SOURCES: Final = ("ams", "spoolman", "filament_manager", "spooltracker")
 
 DEFAULTS: Final = {
     CONF_MACHINES: {},

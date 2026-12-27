@@ -23,7 +23,8 @@
   <a href="https://www.anycubic.com"><img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/images/anycubic.png" alt="Anycubic" height="48"></a>&nbsp;&nbsp;
   <a href="https://www.dremel.com"><img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/images/dremel.png" alt="Dremel" height="48"></a>&nbsp;&nbsp;
   <a href="https://github.com/Donkie/Spoolman"><img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/images/spoolman.png" alt="Spoolman" height="48"></a>&nbsp;&nbsp;
-  <a href="https://github.com/cgradl/filament-manager"><img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/images/filament_manager.png" alt="Filament Manager" height="48"></a>
+  <a href="https://github.com/cgradl/filament-manager"><img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/images/filament_manager.png" alt="Filament Manager" height="48"></a>&nbsp;&nbsp;
+  <a href="https://github.com/Alex-HA-Add-ons/HA-Filament-SpoolTracker"><img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/images/spooltracker.png" alt="SpoolTracker" height="48"></a>
 </p>
 
 A Home Assistant integration with a **sidebar panel for the maker's workshop**: 3D printers, resin printers, lasers, CNC routers, filament dryers and extractors on one page — what runs and when it ends, the spools loaded in each machine and the stock, today's jobs, what each job cost, the upkeep each machine needs, and notifications and automations around them (plug off once cooled down, extraction with the laser).
@@ -62,7 +63,7 @@ The title is the tab's name, with a status pill (machines running, or alerts) an
 The machines by kind on the left; on the right the chosen one in full, its commands, its integration, model, machine hours and jobs. With a single machine, already in full in the Workshop tab: its curves of the last 24 hours, its latest jobs and its upkeep.
 
 ### Materials tab
-Every spool, loaded in a machine or in stock (Spoolman, Filament Manager), filtered by place (in the AMS or outside), source, empty spools, material, colour or a search, with what is left and where it is. A loaded Bambu spool is matched to its inventory row by its RFID tag (only when the match is unique), so it is counted once.
+Every spool, loaded in a machine or in stock (Spoolman, Filament Manager, SpoolTracker), filtered by place (in the AMS or outside), source, empty spools, material, colour or a search, with what is left and where it is. A loaded Bambu spool is matched to its inventory row by its RFID tag (only when the match is unique), so it is counted once. A spool that SpoolTracker says is loaded is matched to a slot of that printer by its material and a close colour: the slot in use, else the only one that fits; without a clear match it keeps its own card, with the printer's name.
 
 ### History & costs tab
 Totals of today, the last 24 hours, 7 days, 30 days or this month (jobs, success rate without the cancelled ones, machine time, material, energy, cost), the machines' and AMS units' temperatures, humidity and power over the same period from the recorder statistics (min / max kept), the jobs with their duration, material, cost and result (one card per job on a phone), and the files cached by the Bambu Lab integration (shown apart: they are not billed jobs). A job goes on through a warning (an HMS about the AMS humidity) or a short loss of connection, and the time Home Assistant was stopped is not counted.
@@ -92,6 +93,7 @@ The sidebar item shows the number of alerts (red), else of machines running.
 | [xTool](https://github.com/jmassardo/xtool-hcas) | Laser state |
 | <img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/images/spoolman.png" alt="" width="16"> [Spoolman](https://github.com/Disane87/spoolman-homeassistant) | Spools in stock: name, vendor, material, colour, what is left, price, location |
 | <img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/images/filament_manager.png" alt="" width="16"> [Filament Manager](https://github.com/cgradl/filament-manager) | Spools of its `spools` lists |
+| <img src="https://raw.githubusercontent.com/juju35/ha-workshop-panel/main/images/spooltracker.png" alt="" width="16"> [HA Filament SpoolTracker](https://github.com/Alex-HA-Add-ons/HA-Filament-SpoolTracker) | Spools of the app: name, material, colour, what is left, the printer they are loaded on (the percentage for the active spool only; no vendor nor price) |
 | Any other entity | A machine added in Settings: status, progress, time left, temperatures, power, energy, plug, light, camera, running binary sensor |
 
 ## Prerequisites
@@ -130,7 +132,7 @@ Everything is set in the panel's **Settings** tab (stored in the integration's o
 
 | Setting | Default | What it does |
 |---|---|---|
-| Material sources | AMS, Spoolman, Filament Manager | Where spools are read from |
+| Material sources | AMS, Spoolman, Filament Manager, SpoolTracker | Where spools are read from |
 | Electricity (per kWh) | 0.25 | Energy part of a job's cost |
 | Filament by default (per kg) | 20 | Material part, when the spool has no price |
 | Resin by default (per litre) | 30 | Material part of a resin job (its material in ml) |

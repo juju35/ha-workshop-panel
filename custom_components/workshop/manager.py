@@ -43,7 +43,7 @@ from .machines import (
     says_nothing,
     snapshot,
 )
-from .materials import TagIndex, job_kg_price, kg_price, link_trays, loaded_units, low_stock, stock
+from .materials import TagIndex, job_kg_price, kg_price, link_spooltracker, link_trays, loaded_units, low_stock, stock
 from .texts import notify_text
 
 _LOGGER = logging.getLogger(__name__)
@@ -161,6 +161,7 @@ class WorkshopManager:
             views.append(view)
         if tags:  # before the costs, which follow the spools in use
             link_trays(self.hass, views, stock_rows, tags)
+        link_spooltracker(views, stock_rows)
         changed = False
         for machine, view in zip(self.machines, views, strict=True):
             energy = energy_kwh(self.hass.states.get(machine.entities.get("energy", "")))

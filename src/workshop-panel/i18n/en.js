@@ -102,6 +102,7 @@ export default {
   rotate_tray: "Rotate spools",
   source_spoolman: "Spoolman",
   source_filament_manager: "Filament Manager",
+  source_spooltracker: "SpoolTracker",
   spools_n: "Spools · {n}",
   no_spool: "No spool to show. Turn on a source in Settings.",
   period_today: "Today",

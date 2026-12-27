@@ -67,7 +67,7 @@ carries the new version, updated together in one commit:
 
 ## Supported integrations
 The panel builds on other Home Assistant integrations (Bambu Lab, OctoPrint, Moonraker, PrusaLink, Creality, Snapmaker,
-Elegoo, Anycubic, Dremel, xTool, Spoolman, Filament Manager): keep the `## Supported integrations` section (title
+Elegoo, Anycubic, Dremel, xTool, Spoolman, Filament Manager, SpoolTracker): keep the `## Supported integrations` section (title
 verbatim) with a link to each. A newly supported integration goes in `KNOWN_INTEGRATIONS` (const.py), the README table
 and the « no machine » text of the panel.
 

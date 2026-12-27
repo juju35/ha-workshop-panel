@@ -102,6 +102,7 @@ export default {
   rotate_tray: "Drej spoler",
   source_spoolman: "Spoolman",
   source_filament_manager: "Filament Manager",
+  source_spooltracker: "SpoolTracker",
   spools_n: "Spoler · {n}",
   no_spool: "Ingen spoler at vise. Slå en kilde til under Indstillinger.",
   period_today: "I dag",

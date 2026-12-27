@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.0 - 2026-12-27
+
+### Features
+- Read the spools of the HA Filament SpoolTracker app, a new source of the Materials tab and of Settings: name, material, colour, what is left and the printer they are loaded on. A loaded spool is matched to its AMS slot by printer, material and colour, so it is counted once (#32).
+
+### Fixes
+- Stop showing the spools of SpoolTracker as Filament Manager's, without their material.
+
 ## 1.7.2 - 2026-12-24
 
 ### Fixes

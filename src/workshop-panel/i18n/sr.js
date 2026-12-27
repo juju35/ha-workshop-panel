@@ -102,6 +102,7 @@ export default {
   rotate_tray: "Окрећи калемове",
   source_spoolman: "Spoolman",
   source_filament_manager: "Filament Manager",
+  source_spooltracker: "SpoolTracker",
   spools_n: "Калемови · {n}",
   no_spool: "Нема калемова за приказ. Укључите извор у Подешавањима.",
   period_today: "Данас",

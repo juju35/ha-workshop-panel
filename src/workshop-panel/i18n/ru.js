@@ -102,6 +102,7 @@ export default {
   rotate_tray: "Вращать катушки",
   source_spoolman: "Spoolman",
   source_filament_manager: "Filament Manager",
+  source_spooltracker: "SpoolTracker",
   spools_n: "Катушки · {n}",
   no_spool: "Нет катушек для показа. Включите источник в Настройках.",
   period_today: "Сегодня",

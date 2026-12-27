@@ -102,6 +102,7 @@ export default {
   rotate_tray: "Spulen drehen",
   source_spoolman: "Spoolman",
   source_filament_manager: "Filament Manager",
+  source_spooltracker: "SpoolTracker",
   spools_n: "Spulen · {n}",
   no_spool: "Keine Spule anzuzeigen. Aktiviere eine Quelle in den Einstellungen.",
   period_today: "Heute",

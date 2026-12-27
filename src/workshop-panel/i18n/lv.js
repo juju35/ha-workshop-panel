@@ -102,6 +102,7 @@ export default {
   rotate_tray: "Griezt spoles",
   source_spoolman: "Spoolman",
   source_filament_manager: "Filament Manager",
+  source_spooltracker: "SpoolTracker",
   spools_n: "Spoles · {n}",
   no_spool: "Nav spoļu, ko parādīt. Ieslēdziet avotu Iestatījumos.",
   period_today: "Šodien",

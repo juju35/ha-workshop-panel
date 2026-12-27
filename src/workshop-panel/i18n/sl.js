@@ -102,6 +102,7 @@ export default {
   rotate_tray: "Vrtenje kolutov",
   source_spoolman: "Spoolman",
   source_filament_manager: "Filament Manager",
+  source_spooltracker: "SpoolTracker",
   spools_n: "Tuljave · {n}",
   no_spool: "Ni tuljav za prikaz. Vklopite vir v Nastavitvah.",
   period_today: "Danes",
