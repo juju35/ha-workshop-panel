@@ -86,6 +86,8 @@ and the « no machine » text of the panel.
   every language (`split-frontend.mjs` leaves `*-panel.js` whole).
 - Charter: calm tiles (10 px), state colours, outlined buttons (never filled), 90 px illustrated top bar folding into a
   compact bar with icon pills on scroll, transparent page background, light and dark; check WebKit.
+- The release adds a `.gz` next to each JavaScript file: Home Assistant serves it in the file's place. Replacing a file of an
+  installed release by hand means removing its `.gz` too.
 
 ## Translations
 - English is the source. Keep every language in sync when a user-facing string changes.
