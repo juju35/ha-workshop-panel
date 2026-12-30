@@ -513,6 +513,10 @@ TASKS = [
     task(6, "m6", "check_brushes", None, 0.4, "hours", 180, "ok", []),
 ]
 
+# The job of the first printer needs more than its spool in use holds
+SHORTAGE = {"needed_g": 450, "available_g": 396, "slot": "PLA Basic"}
+MACHINES[0]["filament_shortage"] = SHORTAGE
+
 VIEW = {
     "version": "1.0.0",
     "now": NOW,
@@ -555,6 +559,12 @@ VIEW = {
     "tasks": TASKS,
     "alerts": [
         {"kind": "machine", "machine": "m4", "name": "Saturn 4", "state": "error", "text": "Resin too cold (17 °C)"},
+        {
+            "kind": "shortage",
+            "machine": "m1",
+            "name": "P1S workshop",
+            **SHORTAGE,
+        },
         {"kind": "task", "machine": "m5", "name": "xTool P2", "task": "t1", "key": "clean_lens", "text": None},
     ],
     "running": 6,
