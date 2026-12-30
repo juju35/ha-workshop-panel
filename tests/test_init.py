@@ -356,10 +356,10 @@ async def test_new_sensors_and_manual_job_add(hass: HomeAssistant, hass_ws_clien
     async_dispatcher_send(hass, f"{DOMAIN}_update")
     await hass.async_block_till_done()
 
-    energy = hass.states.get("sensor.workshop_month_energy")
-    overdue = hass.states.get("sensor.workshop_overdue_upkeep")
-    next_end = hass.states.get("sensor.workshop_next_end")
-    assert energy is not None and energy.state == "0.2"
+    energy = hass.states.get("sensor.workshop_energy_this_month")
+    overdue = hass.states.get("sensor.workshop_overdue_upkeep_tasks")
+    next_end = hass.states.get("sensor.workshop_next_job_end")
+    assert energy is not None and float(energy.state) == 0.2
     assert overdue is not None and overdue.state == "1" and overdue.attributes["tasks"]
     assert next_end is not None and next_end.state != "unknown" and next_end.attributes["machine"] == "P1S"
 
