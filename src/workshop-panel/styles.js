@@ -87,8 +87,8 @@ button.kpi:hover { background: var(--ws-tile); }
 .alert-row { display: flex; gap: 10px; align-items: center; border: 1px solid color-mix(in srgb, var(--c) 32%, transparent); border-left: 3px solid var(--c); border-radius: 10px; background: color-mix(in srgb, var(--c) 9%, var(--ws-card)); text-align: left; padding: 10px 12px; cursor: pointer; font-size: 14px; color: color-mix(in srgb, var(--c) 45%, var(--primary-text-color)); transition: background-color .15s ease; }
 .alert-row:hover { background: color-mix(in srgb, var(--c) 15%, var(--ws-card)); }
 .bench-wrap { position: relative; }
-.bench-wrap::after { content: ""; position: absolute; top: 0; right: 0; bottom: 4px; width: 28px; pointer-events: none; background: linear-gradient(to right, transparent, var(--ws-card)); }
-.bench { overflow-x: auto; padding: 2px 24px 4px 2px; display: flex; gap: 20px; }
+.bench-wrap::after { content: ""; position: absolute; top: 0; right: 0; bottom: 4px; width: 18px; pointer-events: none; background: linear-gradient(to right, transparent, var(--ws-card)); }
+.bench { overflow-x: auto; padding: 2px 16px 4px 2px; display: flex; gap: 20px; }
 .group { display: flex; flex-direction: column; gap: 6px; }
 .glabel { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--secondary-text-color); }
 .glabel.pad { padding: 10px 12px 2px; }

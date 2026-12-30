@@ -373,7 +373,9 @@ export class WorkshopHistory {
       lastSeg.push([300, lastSeg.at(-1)[1]]);
     }
     const line = segments.map((s) => s.map(([px, py], i) => `${i ? "L" : "M"}${px} ${py}`).join("")).join("");
-    const area = segments.map((s) => `M${s[0][0]} 100${s.map(([px, py]) => `L${px} ${py}`).join("")}L${s.at(-1)[0]} 100Z`).join("");
+    const area = points.length >= 2
+      ? `M${x(points[0][0])} 100${points.map(([t, y]) => `L${x(t)} ${yPos(y)}`).join("")}L${x(points.at(-1)[0])} 100Z`
+      : segments.map((s) => `M${s[0][0]} 100${s.map(([px, py]) => `L${px} ${py}`).join("")}L${s.at(-1)[0]} 100Z`).join("");
     const last = points.at(-1)[1];
     const unitSuffix = unit ? ` ${wsEsc(unit)}` : "";
     return `<div class="card curve"><div class="row curve-head"><strong class="grow">${wsEsc(label)}</strong><strong class="curve-now">${fmt(last)}${unitSuffix}</strong></div><div class="lbl small curve-range">${fmt(min)} – ${fmt(max)}${unitSuffix}</div><svg viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="${wsEsc(label)}"><path d="M0 33H300M0 66H300" class="grid"/><path d="${area}" class="area"/><path d="${line}" class="line"/></svg><div class="row lbl small"><span class="grow">${this._historyDate(from, style)}</span><span class="grow center">${this._historyDate((from + to) / 2, style)}</span><span>${this._historyDate(to, style)}</span></div></div>`;

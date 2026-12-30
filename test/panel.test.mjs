@@ -734,7 +734,8 @@ test("stacked cost bar, curve machine filter, upkeep grid and balanced settings 
     }),
   };
   el._view = mockView();
-  el._view.machines[2].entities.temperature = "sensor.saturn_temp";
+  el._view.machines[1].entities = {};
+  el._view.machines[2].entities = { temperature: "sensor.saturn_temp" };
   el._view.stats.today = { ...el._view.stats.today, cost: 2.5, cost_material: 1.5, cost_energy: 0.4, cost_wear: 0.6 };
   el._tab = "history";
   const results = { querySelectorAll: () => [] };
