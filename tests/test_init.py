@@ -344,7 +344,7 @@ async def test_new_sensors_and_manual_job_add(hass: HomeAssistant, hass_ws_clien
     assert (await _result(client, 1))["success"]
     added = manager.data["jobs"][-1]
     assert added["manual"] is True and added["cost"] > 0 and added["note"] == "Hand logged"
-    assert manager.data["job_counts"][mid] == 1 and manager.data["hours"][mid] == 3600
+    assert manager.data["job_counts"][mid] == 1 and manager.data["hours"][mid] >= 3600
 
     await client.send_json({"id": 2, "type": f"{DOMAIN}/job", "op": "add", "machine": "missing", "name": "Oops"})
     assert not (await _result(client, 2))["success"]

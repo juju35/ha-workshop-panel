@@ -207,7 +207,11 @@ async def ws_machine_delete(
 
 
 async def _run_item_op(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any], id_key: str, method: str
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+    id_key: str,
+    runner: Any,
 ) -> None:
     if (manager := _manager(hass)) is None:
         _not_loaded(connection, msg)
@@ -221,7 +225,7 @@ async def _run_item_op(
     if msg["op"] != "add" and not payload.get("id"):
         connection.send_error(msg["id"], "invalid", f"{id_key} is required")
         return
-    await _run_manager_op(connection, msg["id"], getattr(manager, method)(msg["op"], payload))
+    await _run_manager_op(connection, msg["id"], runner(manager)(msg["op"], payload))
 
 
 @websocket_api.require_admin
@@ -240,7 +244,7 @@ async def _run_item_op(
 )
 @websocket_api.async_response
 async def ws_task(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    await _run_item_op(hass, connection, msg, "task", "async_task")
+    await _run_item_op(hass, connection, msg, "task", lambda manager: manager.async_task)
 
 
 @websocket_api.require_admin
@@ -262,4 +266,4 @@ async def ws_task(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
 )
 @websocket_api.async_response
 async def ws_job(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    await _run_item_op(hass, connection, msg, "job", "async_job")
+    await _run_item_op(hass, connection, msg, "job", lambda manager: manager.async_job)
