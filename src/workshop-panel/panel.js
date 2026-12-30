@@ -99,6 +99,11 @@ export class WorkshopPanel extends HTMLElement {
     }
   }
 
+  /** Drawn in English until its language file is in (scripts/i18n-split.mjs), then again in that language. */
+  languageLoaded() {
+    if (this._hass) this._render();
+  }
+
   get hass() {
     return this._hass;
   }
