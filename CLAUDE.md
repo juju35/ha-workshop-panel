@@ -82,8 +82,8 @@ and the « no machine » text of the panel.
   are drawn for this panel), header (the frame), header-scenes (one scene per tab, from the view), header-parts (their shapes), styles, panel, cards, one module per tab, register. Each tab is a class whose methods
   `register.js` copies onto `WorkshopPanel.prototype`. Top-level names are unique across modules (one scope once assembled).
 - The sidebar badge `custom_components/workshop/frontend/workshop-badge.js` stays hand-written.
-- Translations: one file per language in `src/workshop-panel/i18n/<lang>.js`, gathered by `i18n/strings.js`; the panel keeps
-  every language (`split-frontend.mjs` leaves `*-panel.js` whole).
+- Translations: one file per language in `src/workshop-panel/i18n/<lang>.js`, gathered by `i18n/strings.js`; the
+  release splits them (`split-frontend.mjs`, see below).
 - Charter: calm tiles (10 px), state colours, outlined buttons (never filled), 90 px illustrated top bar folding into a
   compact bar with icon pills on scroll, transparent page background, light and dark; check WebKit.
 - The release adds a `.gz` next to each JavaScript file: Home Assistant serves it in the file's place. Replacing a file of an
