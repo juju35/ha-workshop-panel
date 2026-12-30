@@ -12,13 +12,28 @@ export class WorkshopOverview {
   _kpis() {
     const v = this._view;
     const machines = this._machines();
-    const kpi = (icon, label, value, tone) => `<div class="kpi"><span class="kicon ${tone}">${wsIcon(icon, 18)}</span><span class="lbl">${label}</span><strong>${value}</strong></div>`;
+    const kpi = (target, icon, label, value, tone) => `<button type="button" class="kpi" data-action="kpi" data-key="${target}" data-target="${target}"><span class="kicon ${tone}">${wsIcon(icon, 18)}</span><span class="lbl">${label}</span><strong>${value}</strong></button>`;
     return `<section class="card kpis">${[
-      kpi("M4 3h16v18H4zM8 15h8M10 7h4", this._t("kpi_machines"), wsNum(machines.length, this._locale), "info"),
-      kpi("M3 17l6-6 4 4 8-8", this._t("kpi_running"), wsNum(v.running, this._locale), "warn"),
-      kpi("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 6a3 3 0 1 1 0 6 3 3 0 0 1 0-6z", this._t("kpi_spools"), wsNum(this._allSpools().length, this._locale), "violet"),
-      kpi("M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", this._t("kpi_low"), wsNum(v.low_stock.length, this._locale), "bad"),
+      kpi("machines", "M4 3h16v18H4zM8 15h8M10 7h4", this._t("kpi_machines"), wsNum(machines.length, this._locale), "info"),
+      kpi("running", "M3 17l6-6 4 4 8-8", this._t("kpi_running"), wsNum(v.running, this._locale), "warn"),
+      kpi("materials", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 6a3 3 0 1 1 0 6 3 3 0 0 1 0-6z", this._t("kpi_spools"), wsNum(this._allSpools().length, this._locale), "violet"),
+      kpi("low_stock", "M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", this._t("kpi_low"), wsNum(v.low_stock.length, this._locale), "bad"),
     ].join("")}</section>`;
+  }
+
+  _do_kpi(el) {
+    const { target } = el.dataset;
+    if (target === "machines") this._setTab("machines");
+    else if (target === "materials") {
+      this._ui.source = "all";
+      this._setTab("materials");
+    } else if (target === "running") {
+      this.shadowRoot.querySelector(".running-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else if (target === "low_stock") {
+      const low = this.shadowRoot.querySelector(".low-stock");
+      if (low) low.scrollIntoView({ behavior: "smooth", block: "center" });
+      else this._setTab("materials");
+    }
   }
 
   _alerts() {
@@ -32,7 +47,8 @@ export class WorkshopOverview {
             ? this._t("shortage_alert", { needed: wsMass(a.needed_g, this._locale), available: wsMass(a.available_g, this._locale) })
             : a.text || this._t(`state_${a.state}`);
         const tab = a.kind === "task" ? "upkeep" : "machines";
-        return `<button class="alert-row" data-action="alert" data-machine="${a.machine}" data-target="${tab}">${wsIcon("M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", 18)}<strong>${wsEsc(a.name)}</strong><span class="grow">${wsEsc(text || "")}</span>${wsIcon("M9 6l6 6-6 6", 16)}</button>`;
+        const tone = a.kind === "task" ? "warn" : "bad";
+        return `<button class="alert-row ${tone}" data-action="alert" data-machine="${a.machine}" data-target="${tab}">${wsIcon("M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", 18)}<strong>${wsEsc(a.name)}</strong><span class="grow">${wsEsc(text || "")}</span>${wsIcon("M9 6l6 6-6 6", 16)}</button>`;
       })
       .join("");
     return `<div class="alerts" role="alert">${rows}</div>`;
@@ -53,7 +69,7 @@ export class WorkshopOverview {
     const groups = WS_KINDS.filter((k) => counts[k] && (this._ui.kind === "all" || this._ui.kind === k))
       .map((k) => `<div class="group"><span class="glabel">${this._t(`kind_${k}`)}</span><div class="stations">${machines.filter((m) => m.kind === k).map((m) => this._benchTile(m, m.id === selected?.id)).join("")}</div></div>`)
       .join("");
-    return `<section class="card"><div class="row wrap"><h2 class="grow">${this._t("bench")}</h2>${filters}</div><div class="bench">${groups}</div></section>`;
+    return `<section class="card"><div class="row wrap"><h2 class="grow">${this._t("bench")}</h2>${filters}</div><div class="bench-wrap"><div class="bench">${groups}</div></div></section>`;
   }
 
   // The machine shown in full: the one picked on the bench, else the running one ending first, else the first.
@@ -73,8 +89,8 @@ export class WorkshopOverview {
     const first = active.find((m) => m.id === sel?.id) || active[0] || sel;
     const others = active.filter((m) => m.id !== first?.id);
     const head = `<div class="row"><h2 class="grow">${this._t("running_now", { n: active.length })}</h2>${active.length > 1 ? `<span class="lbl">${this._t("by_end")}</span>` : ""}</div>`;
-    if (machines.length === 1) return `<section class="card flat">${this._fullCard(first)}</section>`;
-    return `<section class="card">${active.length ? head : ""}${first ? this._fullCard(first) : ""}${others.map((m) => this._compactRow(m)).join("")}</section>`;
+    if (machines.length === 1) return `<section class="card flat running-card">${this._fullCard(first)}</section>`;
+    return `<section class="card running-card">${active.length ? head : ""}${first ? this._fullCard(first) : ""}${others.map((m) => this._compactRow(m)).join("")}</section>`;
   }
 
   _timeline() {
@@ -110,8 +126,9 @@ export class WorkshopOverview {
         return `<div class="lane"><span class="lname">${wsEsc(names[id])}</span><div class="ltrack">${blocks}</div></div>`;
       })
       .join("");
+    const nowPct = pos(Date.parse(v.now));
     const pills = `<span class="pill info">${this._t("n_done", { n: stats.finished })}</span>${stats.failed ? `<span class="pill bad">${this._t("n_failed", { n: stats.failed })}</span>` : ""}`;
-    const body = `<div class="scrollx today-area"><div class="timeline"><div class="hours">${hours.join("")}</div><div class="lanes">${rows}<div class="nowline" style="left:calc(var(--ws-lane) + (100% - var(--ws-lane)) * ${pos(Date.parse(v.now)) / 100})"></div></div></div></div>`;
+    const body = `<div class="scrollx today-area"><div class="timeline"><div class="hours">${hours.join("")}</div><div class="lanes">${rows}<div class="now-future" style="left:calc(var(--ws-lane) + (100% - var(--ws-lane)) * ${nowPct / 100})"></div><div class="nowline" style="left:calc(var(--ws-lane) + (100% - var(--ws-lane)) * ${nowPct / 100})"></div></div></div></div>`;
     return `<section class="card"><div class="row wrap"><h2 class="grow">${this._t("today")}</h2>${pills}</div>${body}</section>`;
   }
 
@@ -227,10 +244,14 @@ export class WorkshopOverview {
       .join("");
     const stock = this._view.low_stock
       .slice(0, 6)
-      .map((r) => `<div class="slot">${this._spool(r.color, r.material)}<div class="grow"><strong>${wsEsc(r.name)}</strong><div class="lbl">${wsEsc(this._t(`source_${r.source}`))}${r.location ? ` · ${wsEsc(r.location)}` : ""}</div></div><span class="lbl num">${wsMass(r.remaining_g, this._locale)}</span></div>`)
+      .map((r) => {
+        const sub = [this._t(`source_${r.source}`), r.location].filter(Boolean).join(" · ");
+        const bar = r.pct != null ? `<div class="bar"><div class="${r.pct < 10 ? "low" : "warn"}" style="width:${Math.max(0, Math.min(100, r.pct))}%"></div></div>` : "";
+        return `<div class="low-item">${this._spool(r.color, r.material)}<div class="grow"><strong>${wsEsc(r.name)}</strong><div class="lbl small">${wsEsc(sub)}</div>${bar}</div><span class="lbl num">${wsMass(r.remaining_g, this._locale)}</span></div>`;
+      })
       .join("");
     if (!units && !stock) return "";
-    const free = stock ? `<section class="card unit"><div class="uhead"><strong>${this._t("kpi_low")}</strong></div>${stock}</section>` : "";
+    const free = stock ? `<section class="card unit low-stock"><div class="uhead"><strong>${this._t("kpi_low")}</strong></div><div class="low-grid">${stock}</div></section>` : "";
     const title = units ? `<div class="row wrap"><h2 class="grow">${this._t("loaded")}</h2>${withUnits.length > 1 ? pills : ""}</div>` : "";
     return `<section class="loaded">${title}<div class="units">${units}</div>${free}</section>`;
   }

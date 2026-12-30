@@ -40,8 +40,11 @@ export class WorkshopHistory {
       stat(this._t("stat_energy"), `${wsNum(s.energy_kwh, this._locale, 1)} kWh`),
       stat(this._t("stat_cost"), this._money(s.cost)),
     ].join("");
-    const breakdown = s.cost_material != null && s.cost_energy != null && s.cost_wear != null && s.cost > 0
-      ? `<p class="lbl small cost-break">${this._t("cost_breakdown", { material: this._money(s.cost_material), energy: this._money(s.cost_energy), wear: this._money(s.cost_wear) })}</p>`
+    const hasBreakdown = s.cost_material != null && s.cost_energy != null && s.cost_wear != null && s.cost > 0;
+    const costTotal = hasBreakdown ? (s.cost_material + s.cost_energy + s.cost_wear) || s.cost : 1;
+    const segPct = (n) => Math.max(0, Math.min(100, (n / costTotal) * 100)).toFixed(1);
+    const breakdown = hasBreakdown
+      ? `<div class="cost-break"><div class="cost-bar" aria-hidden="true"><span class="seg-mat" style="width:${segPct(s.cost_material)}%"></span><span class="seg-nrg" style="width:${segPct(s.cost_energy)}%"></span><span class="seg-wear" style="width:${segPct(s.cost_wear)}%"></span></div><p class="lbl small cost-legend">${this._t("cost_breakdown", { material: this._money(s.cost_material), energy: this._money(s.cost_energy), wear: this._money(s.cost_wear) })}</p></div>`
       : "";
     const names = Object.fromEntries((v.machines || []).map((m) => [m.id, m.name]));
     const jobs = v.jobs.filter((job) => Date.parse(job.end) >= from && Date.parse(job.end) <= to);
@@ -192,7 +195,7 @@ export class WorkshopHistory {
       const editor = `<tr class="edit-row"><td colspan="${columns.length}"><form class="editor inline-edit" data-form="job_edit" data-job="${wsEsc(j.id)}"><div class="grid3"><label><span class="lbl small">${this._t("col_job")}</span><input name="name" value="${wsEsc(j.name || "")}"></label><label><span class="lbl small">${this._t("col_result")}</span><select name="result">${results}</select></label><label><span class="lbl small">${this._t("col_cost")}</span><input name="cost" type="number" min="0" step="any" value="${wsEsc(j.cost ?? "")}"></label></div><label><span class="lbl small">${this._t("note")}</span><input name="note" maxlength="200" value="${wsEsc(j.note || "")}"></label><div class="row end"><button type="button" class="btn small" data-action="job_edit" data-job="">${this._t("cancel")}</button><button type="button" class="btn small primary" data-action="job_save">${this._t("save")}</button></div></form></td></tr>`;
       return row + editor;
     });
-    return `<div class="scrollx"><table class="jobs${names ? "" : " one"}"><thead><tr>${columns.map((c) => `<th>${c === "actions" ? "" : this._t(`col_${c}`)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+    return `<div class="scrollx"><table class="jobs${names ? "" : " one"}"><thead><tr>${columns.map((c) => `<th class="j-${c}">${c === "actions" ? "" : this._t(`col_${c}`)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
   }
 
   _do_period(el) {
@@ -257,19 +260,24 @@ export class WorkshopHistory {
     }
   }
 
+  _do_curve_machine(el) {
+    this._ui.curveMachine = el.dataset.machine;
+    this._updateHistory();
+  }
+
   _curveEntities() {
     const out = new Map();
-    const add = (id, name, key) => {
-      if (id) out.set(id, { id, label: `${name} · ${this._t(key)}` });
+    const add = (id, machine, label, key) => {
+      if (id) out.set(id, { id, machine: machine.id, machineName: machine.name, label: `${label} · ${this._t(key)}` });
     };
     for (const m of this._machines()) {
       if (this._dualTools(m)) {
-        add(m.equipment.left_nozzle_temp, m.name, "nozzle_left");
-        add(m.equipment.right_nozzle_temp, m.name, "nozzle_right");
-      } else add(m.entities.nozzle, m.name, "nozzle");
-      for (const role of ["bed", "chamber", "temperature", "humidity", "power"]) add(m.entities[role], m.name, role);
+        add(m.equipment.left_nozzle_temp, m, m.name, "nozzle_left");
+        add(m.equipment.right_nozzle_temp, m, m.name, "nozzle_right");
+      } else add(m.entities.nozzle, m, m.name, "nozzle");
+      for (const role of ["bed", "chamber", "temperature", "humidity", "power"]) add(m.entities[role], m, m.name, role);
       for (const unit of m.units) {
-        for (const key of ["temperature", "humidity"]) add(unit.sensors?.[key], `${m.name} · ${unit.name || "AMS"}`, key);
+        for (const key of ["temperature", "humidity"]) add(unit.sensors?.[key], m, `${m.name} · ${unit.name || "AMS"}`, key);
       }
     }
     return [...out.values()];
@@ -278,6 +286,11 @@ export class WorkshopHistory {
   _curves(from, to, period, title = "") {
     const ents = this._curveEntities();
     if (!ents.length || to <= from) return "";
+    const machines = [...new Map(ents.map((e) => [e.machine, e.machineName]))];
+    const sel = !title && machines.some(([id]) => id === this._ui.curveMachine) ? this._ui.curveMachine : "all";
+    const filters = !title && machines.length > 1
+      ? `<div class="row wrap curve-filters"><button type="button" class="fpill${sel === "all" ? " on" : ""}" data-action="curve_machine" data-machine="all">${this._t("all")}</button>${machines.map(([id, name]) => `<button type="button" class="fpill${sel === id ? " on" : ""}" data-action="curve_machine" data-machine="${wsEsc(id)}">${wsEsc(name)}</button>`).join("")}</div>`
+      : "";
     const resolution = to - from <= 86400000 ? "5minute" : "hour";
     this._historyCache ??= new Map();
     if (!this._historyCache.has(period)) this._historyCache.set(period, new Map());
@@ -308,15 +321,16 @@ export class WorkshopHistory {
       loading ||= !!series.pending && !series.data;
       failed ||= !!series.error;
       if (!series.data) continue;
-      const labels = JSON.stringify([this._locale, this._hass.config?.time_zone, group.map((e) => [e.label, this._hass.states[e.id]?.attributes?.unit_of_measurement])]);
+      const shown = group.filter((e) => sel === "all" || e.machine === sel);
+      const labels = JSON.stringify([sel, this._locale, this._hass.config?.time_zone, shown.map((e) => [e.label, this._hass.states[e.id]?.attributes?.unit_of_measurement])]);
       if (series.labels !== labels) {
-        series.cards = group.map((e) => this._curveCard(e, series)).join("");
+        series.cards = shown.map((e) => this._curveCard(e, series)).join("");
         series.labels = labels;
       }
       cards += series.cards;
     }
     const status = failed ? "state_error" : loading ? "loading" : !cards ? "no_readings" : null;
-    return `<section class="card" aria-busy="${loading}">${title ? `<h2>${title}</h2>` : ""}${status ? `<span class="lbl">${this._t(status)}</span>` : ""}${cards ? `<div class="curves">${cards}</div>` : ""}</section>`;
+    return `<section class="card" aria-busy="${loading}">${title ? `<h2>${title}</h2>` : ""}${filters}${status ? `<span class="lbl">${this._t(status)}</span>` : ""}${cards ? `<div class="curves">${cards}</div>` : ""}</section>`;
   }
 
   _curveCard({ id, label }, { data, from, to, resolution, source }) {
@@ -339,14 +353,30 @@ export class WorkshopHistory {
     const style = resolution === "hour" ? "date" : "time";
     const unit = this._hass.states[id]?.attributes?.unit_of_measurement || "";
     const fmt = (n) => wsNum(n, this._locale, Number.isInteger(n) ? 0 : 1);
-    const x = (t) => (((t - from) / (to - from)) * 300).toFixed(1);
-    const path = points.map(([t, y], i) => {
-      const start = !i || (!raw && t - points[i - 1][0] > step);
-      const end = !raw && (!points[i + 1] || points[i + 1][0] - t > step);
-      const height = max === min ? 50 : 92 - ((y - min) / (max - min)) * 84;
-      return `${start ? "M" : "L"}${x(t)} ${height.toFixed(1)}${end ? `H${x(Math.min(to, t + step))}` : ""}`;
-    }).join("") + (raw ? "H300" : "");
-    return `<div class="card curve"><div class="row"><strong class="grow">${wsEsc(label)}</strong><span class="lbl">${fmt(min)} – ${fmt(max)} ${wsEsc(unit)}</span></div><svg viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="${wsEsc(label)}"><path d="M0 33H300M0 66H300" class="grid"/><path d="${path}" class="line"/></svg><div class="row lbl small"><span class="grow">${this._historyDate(from, style)}</span><span class="grow center">${this._historyDate((from + to) / 2, style)}</span><span>${this._historyDate(to, style)}</span></div></div>`;
+    const x = (t) => Number((((t - from) / (to - from)) * 300).toFixed(1));
+    const yPos = (y) => Number((max === min ? 50 : 92 - ((y - min) / (max - min)) * 84).toFixed(1));
+    const segments = [];
+    let seg = [];
+    points.forEach(([t, y], i) => {
+      if (i > 0 && !raw && t - points[i - 1][0] > step && seg.length) {
+        segments.push(seg);
+        seg = [];
+      }
+      const px = x(t);
+      const py = yPos(y);
+      seg.push([px, py]);
+      if (!raw && (!points[i + 1] || points[i + 1][0] - t > step)) seg.push([x(Math.min(to, t + step)), py]);
+    });
+    if (seg.length) segments.push(seg);
+    if (raw && segments.length) {
+      const lastSeg = segments.at(-1);
+      lastSeg.push([300, lastSeg.at(-1)[1]]);
+    }
+    const line = segments.map((s) => s.map(([px, py], i) => `${i ? "L" : "M"}${px} ${py}`).join("")).join("");
+    const area = segments.map((s) => `M${s[0][0]} 100${s.map(([px, py]) => `L${px} ${py}`).join("")}L${s.at(-1)[0]} 100Z`).join("");
+    const last = points.at(-1)[1];
+    const unitSuffix = unit ? ` ${wsEsc(unit)}` : "";
+    return `<div class="card curve"><div class="row curve-head"><strong class="grow">${wsEsc(label)}</strong><strong class="curve-now">${fmt(last)}${unitSuffix}</strong></div><div class="lbl small curve-range">${fmt(min)} – ${fmt(max)}${unitSuffix}</div><svg viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label="${wsEsc(label)}"><path d="M0 33H300M0 66H300" class="grid"/><path d="${area}" class="area"/><path d="${line}" class="line"/></svg><div class="row lbl small"><span class="grow">${this._historyDate(from, style)}</span><span class="grow center">${this._historyDate((from + to) / 2, style)}</span><span>${this._historyDate(to, style)}</span></div></div>`;
   }
 
   async _loadHistory(series, { period, source, resolution, ids, from, to }) {

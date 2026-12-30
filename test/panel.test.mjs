@@ -700,3 +700,64 @@ test("filament shortage shows on machine card and alert banner", () => {
   assert.match(el._fullCard(m), /Not enough filament: 200 g needed, 80 g left/);
   assert.match(el._alerts(), /Not enough filament: 200 g needed, 80 g left/);
 });
+
+test("kpis navigate and alerts differentiate severity tones", () => {
+  const el = new Panel();
+  el.hass = mockHass("en");
+  el._view = mockView();
+  el._view.alerts.push({ kind: "task", machine: "m1", name: "P1S", key: "lubricate_rails" });
+  const alerts = el._alerts();
+  assert.match(alerts, /class="alert-row bad"/);
+  assert.match(alerts, /class="alert-row warn"/);
+  const kpis = el._kpis();
+  assert.match(kpis, /<button type="button" class="kpi" data-action="kpi" data-key="machines" data-target="machines">/);
+  el._tab = "workshop";
+  el._do_kpi({ dataset: { target: "machines" } });
+  assert.equal(el._tab, "machines");
+  el._ui.source = "empty";
+  el._do_kpi({ dataset: { target: "materials" } });
+  assert.equal(el._tab, "materials");
+  assert.equal(el._ui.source, "all");
+});
+
+test("stacked cost bar, curve machine filter, upkeep grid and balanced settings render cleanly", async () => {
+  const el = new Panel();
+  el.hass = {
+    ...mockHass("en"),
+    states: {
+      "sensor.p1s_nozzle": { attributes: { state_class: "measurement", unit_of_measurement: "°C" } },
+      "sensor.saturn_temp": { attributes: { state_class: "measurement", unit_of_measurement: "°C" } },
+    },
+    callWS: async () => ({
+      "sensor.p1s_nozzle": [{ start: Date.parse("2026-12-19T11:55:00+00:00"), mean: 215, min: 200, max: 220 }],
+      "sensor.saturn_temp": [{ start: Date.parse("2026-12-19T11:55:00+00:00"), mean: 25, min: 22, max: 26 }],
+    }),
+  };
+  el._view = mockView();
+  el._view.machines[2].entities.temperature = "sensor.saturn_temp";
+  el._view.stats.today = { ...el._view.stats.today, cost: 2.5, cost_material: 1.5, cost_energy: 0.4, cost_wear: 0.6 };
+  el._tab = "history";
+  const results = { querySelectorAll: () => [] };
+  el.shadowRoot.querySelector = (s) => (s === ".history-results" ? results : null);
+  const first = el._historyResults().join("");
+  assert.match(first, /class="cost-bar"/);
+  assert.match(first, /class="seg-mat"/);
+  assert.match(first, /class="seg-nrg"/);
+  assert.match(first, /class="seg-wear"/);
+  assert.match(first, /data-action="curve_machine" data-machine="m1"/);
+  await flushPanel();
+  assert.match(results.innerHTML, /class="area"/);
+  assert.match(results.innerHTML, /class="curve-now">215 °C/);
+  assert.match(results.innerHTML, /Saturn 4 · Temperature/);
+  el._do_curve_machine({ dataset: { machine: "m1" } });
+  assert.match(results.innerHTML, /P1S · Nozzle/);
+  assert.doesNotMatch(results.innerHTML, /Saturn 4 · Temperature/);
+  const upkeep = el._upkeepTab();
+  assert.match(upkeep, /class="task-info"/);
+  assert.match(upkeep, /class="task-prog"/);
+  assert.match(upkeep, /class="task-actions"/);
+  assert.match(upkeep, /class="form task-add-form"/);
+  const settings = el._settingsTab();
+  assert.equal((settings.match(/class="col"/g) || []).length, 2);
+  assert.match(settings, /class="span2"><span class="lbl small">Electricity price sensor/);
+});
