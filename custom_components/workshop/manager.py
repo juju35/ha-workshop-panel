@@ -23,7 +23,7 @@ from .history import (
     Tracker,
     expected_cost,
     has_interval,
-    job_cost,
+    job_cost_parts,
     last_days,
     mark_done,
     new_task,
@@ -38,8 +38,10 @@ from .machines import (
     all_machines,
     cooled_down,
     energy_kwh,
+    finite,
     machine_state,
     material,
+    number,
     rack_heads,
     says_nothing,
     snapshot,
@@ -72,6 +74,7 @@ class WorkshopManager:
         self._tracked: CALLBACK_TYPE | None = None
         self._rediscover = True
         self._paused_here: dict[str, datetime] = {}  # paused from the panel: not worth a notification
+        self._upkeep_fired: set[str] = set()
         self._save_due: float | None = None
         self._refresh_lock = asyncio.Lock()
         self._debounce = Debouncer(hass, _LOGGER, cooldown=1, immediate=False, function=self.async_refresh)
@@ -134,10 +137,21 @@ class WorkshopManager:
     def options_changed(self) -> None:
         self._rediscover = True
 
+    def _electricity_price(self, options: dict[str, Any]) -> float:
+        entity_id = str(options.get(k.CONF_ELECTRICITY_PRICE_ENTITY) or "").strip()
+        if entity_id:
+            value = number(self.hass.states.get(entity_id))
+            if value is not None and value >= 0:
+                return value
+        return float(options[k.CONF_ELECTRICITY_PRICE])
+
     def _track(self) -> None:
         ent_reg = er.async_get(self.hass)
         ids = {eid for m in self.machines for role, eid in m.entities.items() if role != "camera"}
         ids.update(eid for m in self.machines for eid in m.equipment.values())
+        price_entity = str(self.options.get(k.CONF_ELECTRICITY_PRICE_ENTITY) or "").strip()
+        if price_entity:
+            ids.add(price_entity)
         for m in self.machines:
             for sub_id in m.sub_devices:
                 for entry in er.async_entries_for_device(ent_reg, sub_id):
@@ -162,6 +176,7 @@ class WorkshopManager:
         tags: TagIndex = {}
         stock_rows = stock(self.hass, options[k.CONF_SOURCES], tags)
         price_kg = kg_price(stock_rows, float(options[k.CONF_FILAMENT_PRICE]))
+        elec_price = self._electricity_price(options)
         views: list[dict[str, Any]] = []
         for machine in self.machines:
             state = machine_state(self.hass, machine)
@@ -182,9 +197,22 @@ class WorkshopManager:
             open_before = machine.id in self.data["open"]
             closed = self.tracker.update(view, energy, weight, now, machine.planned_weight)
             changed = changed or open_before != (machine.id in self.data["open"]) or closed is not None
+            wear_price = machine.settings.get(k.CONF_WEAR_PRICE)
             if closed is not None:
-                closed["cost"] = job_cost(closed, options, machine.kind, closed.pop("kg_price", price_kg))
+                parts = job_cost_parts(
+                    closed,
+                    options,
+                    machine.kind,
+                    closed.pop("kg_price", price_kg),
+                    wear_price=wear_price,
+                    electricity_price=elec_price,
+                )
+                closed["cost"] = parts["total"]
+                closed["cost_material"] = parts["material"]
+                closed["cost_energy"] = parts["energy"]
+                closed["cost_wear"] = parts["wear"]
                 self.auto["ended"][machine.id] = now.isoformat()
+                self._fire_job_event(machine, closed)
                 await self._notify_job(machine, closed)
             job = self.data["open"].get(machine.id)
             # While it prepares, the weights may still be the previous job's.
@@ -195,13 +223,36 @@ class WorkshopManager:
             job_price = job.get("kg_price", price_kg) if job else price_kg
             if job and await self._notify_trouble(machine, job, view, silent=not open_before):
                 changed = True
+            shortage = self._filament_shortage(job, view, weight_state)
+            view["filament_shortage"] = shortage
+            if job and shortage and not job.get("shortage_told"):
+                job["shortage_told"] = True
+                changed = True
+                if options[k.CONF_NOTIFY_LOW_STOCK] or options[k.CONF_NOTIFY_ERROR]:
+                    title, message = notify_text(
+                        self.hass.config.language,
+                        "shortage",
+                        machine=machine.name,
+                        job=job.get("name") or "",
+                        needed=shortage["needed_g"],
+                        available=shortage["available_g"],
+                    )
+                    await self._notify(title, message, self._picture(machine))
             view["job_started"] = job["start"] if job else None
             so_far = job and {
                 **job,
                 "duration_s": (now - (dt_util.parse_datetime(job["start"]) or now)).total_seconds(),
             }
-            view["job_cost"] = job_cost(so_far, options, machine.kind, job_price) if so_far else None
-            view["job_cost_total"] = expected_cost(so_far, view, options, job_price) if so_far else None
+            live_parts = (
+                job_cost_parts(so_far, options, machine.kind, job_price, wear_price, elec_price) if so_far else None
+            )
+            view["job_cost"] = live_parts["total"] if live_parts else None
+            view["job_cost_parts"] = (
+                {key: live_parts[key] for key in ("material", "energy", "wear")} if live_parts else None
+            )
+            view["job_cost_total"] = (
+                expected_cost(so_far, view, options, job_price, wear_price, elec_price) if so_far else None
+            )
             view["hours"] = round(self.data["hours"].get(machine.id, 0) / 3600, 1)
             view["jobs_done"] = self.data["job_counts"].get(machine.id, 0)
             if not view["hidden"] and suggest_tasks(self.data, view, now):
@@ -209,6 +260,7 @@ class WorkshopManager:
         await self._automations(views, now)
         await self._notify_stock(stock_rows, options, now)
         self.view = self._build(views, stock_rows, options, now)
+        await self._notify_upkeep(self.view["tasks"], {v["id"] for v in views if not v["hidden"]}, options, now)
         if changed:
             self._save_soon()
         elif self.data["open"]:  # the hours and the energy grow without any other change
@@ -232,29 +284,44 @@ class WorkshopManager:
                 status["slot"] = head["slot"]
             tasks.append(status)
         low = float(options[k.CONF_LOW_STOCK_GRAMS])
-        alerts = [
-            {
-                "kind": "machine",
-                "machine": v["id"],
-                "name": v["name"],
-                "state": v["state"],
-                "text": v["error"] or v["status_text"],
-            }
-            for v in shown
-            if v["state"] in k.ALERT_STATES or v["has_error"]
-        ] + [
-            {
-                "kind": "task",
-                "machine": t["machine"],
-                "name": t["machine_name"],
-                "task": t["id"],
-                "slot": t.get("slot"),
-                "key": t["key"],
-                "text": t["name"],
-            }
-            for t in tasks
-            if t["state"] == "overdue" and t["machine"] in shown_ids
-        ]
+        alerts = (
+            [
+                {
+                    "kind": "machine",
+                    "machine": v["id"],
+                    "name": v["name"],
+                    "state": v["state"],
+                    "text": v["error"] or v["status_text"],
+                }
+                for v in shown
+                if v["state"] in k.ALERT_STATES or v["has_error"]
+            ]
+            + [
+                {
+                    "kind": "shortage",
+                    "machine": v["id"],
+                    "name": v["name"],
+                    "needed_g": v["filament_shortage"]["needed_g"],
+                    "available_g": v["filament_shortage"]["available_g"],
+                    "slot": v["filament_shortage"]["slot"],
+                }
+                for v in shown
+                if v.get("filament_shortage")
+            ]
+            + [
+                {
+                    "kind": "task",
+                    "machine": t["machine"],
+                    "name": t["machine_name"],
+                    "task": t["id"],
+                    "slot": t.get("slot"),
+                    "key": t["key"],
+                    "text": t["name"],
+                }
+                for t in tasks
+                if t["state"] == "overdue" and t["machine"] in shown_ids
+            ]
+        )
         today = start_of_day(now)
         starts = {
             "today": today,
@@ -316,10 +383,15 @@ class WorkshopManager:
                 if view["switch_on"]:
                     await self._call("switch", "turn_off", machine.entities["switch"])
         extractors = [m for m in self.machines if m.kind == k.KIND_EXTRACTOR and "switch" in m.entities]
-        needs = options[k.CONF_EXTRACTOR_FOLLOW] and any(
-            v["state"] == k.STATE_RUNNING
-            and (v["kind"] == k.KIND_LASER or by_id[v["id"]].settings.get("needs_extraction"))
-            for v in views
+        aq_limit = float(options.get(k.CONF_AIR_QUALITY_THRESHOLD) or 0)
+        air_bad = aq_limit > 0 and any(v.get("air_quality") is not None and v["air_quality"] >= aq_limit for v in views)
+        needs = options[k.CONF_EXTRACTOR_FOLLOW] and (
+            air_bad
+            or any(
+                v["state"] == k.STATE_RUNNING
+                and (v["kind"] == k.KIND_LASER or by_id[v["id"]].settings.get("needs_extraction"))
+                for v in views
+            )
         )
         until = dt_util.parse_datetime(auto["extract_until"] or "")
         if needs:
@@ -517,9 +589,142 @@ class WorkshopManager:
         await self._save_now()
         await self.async_refresh()
 
+    @staticmethod
+    def _filament_shortage(
+        job: dict[str, Any] | None, view: dict[str, Any], weight_state: Any
+    ) -> dict[str, Any] | None:
+        if not job or view["state"] not in k.ACTIVE_STATES or view["kind"] != k.KIND_PRINTER:
+            return None
+        planned = job.get("planned_g")
+        if not planned or planned <= 0:
+            return None
+        weights = weight_state.attributes if weight_state else {}
+        slots = [s for u in view.get("units", []) for s in u.get("slots", []) if not s.get("empty")]
+        worst: dict[str, Any] | None = None
+        matched = False
+        for slot in slots:
+            wk = slot.get("weight_key")
+            if not wk or wk not in weights:
+                continue
+            matched = True
+            needed = finite(weights.get(wk))
+            avail = slot.get("grams")
+            if needed and avail is not None and needed > avail:
+                deficit = needed - avail
+                if worst is None or deficit > worst["_deficit"]:
+                    worst = {
+                        "needed_g": round(needed, 1),
+                        "available_g": round(avail, 1),
+                        "slot": slot.get("name") or slot.get("material") or "",
+                        "_deficit": deficit,
+                    }
+        if not matched:
+            active = [s for s in slots if s.get("active") and s.get("grams") is not None]
+            if len(active) == 1:
+                slot = active[0]
+                left_needed = max(0.0, planned - (job.get("material_g") or 0))
+                if left_needed > slot["grams"]:
+                    worst = {
+                        "needed_g": round(left_needed, 1),
+                        "available_g": round(slot["grams"], 1),
+                        "slot": slot.get("name") or slot.get("material") or "",
+                    }
+        if worst is not None:
+            worst.pop("_deficit", None)
+        return worst
+
+    def _fire_job_event(self, machine: Machine, job: dict[str, Any]) -> None:
+        if job["result"] not in ("finished", "failed"):
+            return
+        event_type = k.EVENT_JOB_FINISHED if job["result"] == "finished" else k.EVENT_JOB_FAILED
+        self.hass.bus.async_fire(
+            event_type,
+            {
+                "machine_id": machine.id,
+                "machine_name": machine.name,
+                "job_id": job["id"],
+                "job_name": job.get("name", ""),
+                "duration_s": job.get("duration_s", 0),
+                "material_g": job.get("material_g"),
+                "material_unit": job.get("material_unit", "g"),
+                "energy_kwh": job.get("energy_kwh"),
+                "cost": job.get("cost"),
+                "result": job["result"],
+            },
+        )
+
+    async def _notify_upkeep(
+        self, tasks: list[dict[str, Any]], shown_ids: set[str], options: dict[str, Any], now: datetime
+    ) -> None:
+        sent = self.data.setdefault("upkeep_sent", {})
+        overdue = [t for t in tasks if t["state"] == "overdue" and t["machine"] in shown_ids]
+        overdue_ids = {t["id"] for t in overdue}
+        for task_id in list(sent):
+            if task_id not in overdue_ids:
+                sent.pop(task_id, None)
+        self._upkeep_fired &= overdue_ids
+        for task in overdue:
+            tid = task["id"]
+            last = dt_util.parse_datetime(sent.get(tid) or "")
+            task_label = task.get("name") or task.get("key") or ""
+            if tid not in self._upkeep_fired and last is None:
+                self._upkeep_fired.add(tid)
+                self.hass.bus.async_fire(
+                    k.EVENT_UPKEEP_DUE,
+                    {
+                        "task_id": tid,
+                        "machine_id": task["machine"],
+                        "machine_name": task.get("machine_name", ""),
+                        "task_name": task_label,
+                    },
+                )
+            if not options[k.CONF_NOTIFY_UPKEEP] or (last is not None and now - last < LOW_STOCK_REPEAT):
+                continue
+            sent[tid] = now.isoformat()
+            title, message = notify_text(
+                self.hass.config.language,
+                "upkeep_due",
+                machine=task.get("machine_name", ""),
+                task=task_label,
+            )
+            await self._notify(title, message)
+            self._save_soon()
+
+    async def async_job(self, op: str, payload: dict[str, Any]) -> None:
+        jobs: list[dict[str, Any]] = self.data["jobs"]
+        job = next((j for j in jobs if j.get("id") == payload["id"]), None)
+        if job is None:
+            raise KeyError(payload["id"])
+        if op == "delete":
+            jobs.remove(job)
+            mid = job.get("machine")
+            if mid and self.data["job_counts"].get(mid, 0) > 0:
+                self.data["job_counts"][mid] -= 1
+        elif op == "update":
+            if "result" in payload:
+                job["result"] = payload["result"]
+            if "name" in payload:
+                job["name"] = payload["name"].strip()
+            if "note" in payload:
+                note = payload["note"].strip()[:200]
+                if note:
+                    job["note"] = note
+                else:
+                    job.pop("note", None)
+            if "cost" in payload and payload["cost"] is not None:
+                job["cost"] = round(float(payload["cost"]), 4)
+        await self._save_now()
+        await self.async_refresh()
+
     async def async_forget_machine(self, machine_id: str) -> None:
         """Drop stored state for a deleted manual machine while keeping its past jobs."""
+        removed = {t["id"] for t in self.data.get("tasks", []) if t.get("machine") == machine_id}
         self.data["tasks"] = [t for t in self.data.get("tasks", []) if t.get("machine") != machine_id]
+        sent = self.data.get("upkeep_sent")
+        if isinstance(sent, dict):
+            for tid in removed:
+                sent.pop(tid, None)
+        self._upkeep_fired -= removed
         for key in ("open", "hours", "job_counts", "last"):
             self.data.get(key, {}).pop(machine_id, None)
         seeded = self.data.get("seeded")

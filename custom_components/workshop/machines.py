@@ -85,6 +85,8 @@ ROLE_WORDS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     ("pause", ("button",), ("pause",)),
     ("resume", ("button",), ("resume",)),
     ("stop", ("button",), ("stop", "cancel")),
+    ("speed", ("sensor", "select"), ("speed_profile", "print_speed", "speed")),
+    ("air_quality", ("sensor",), ("air_quality", "pm25", "pm2_5", "tvoc", "voc")),
 )
 
 # The first state whose words a status holds. Offline comes first ("printer_offline" is not printing), preparing before
@@ -245,6 +247,12 @@ def match_roles(entries: Iterable[er.RegistryEntry]) -> dict[str, str]:
             and not (entry.platform == "bambu_lab" and (entry.translation_key or "").endswith("_temp"))
         ):
             roles["temperature"] = entry.entity_id
+        elif (
+            entry.domain == "sensor"
+            and dc in ("pm25", "volatile_organic_compounds", "volatile_organic_compounds_parts", "aqi")
+            and "air_quality" not in roles
+        ):
+            roles["air_quality"] = entry.entity_id
         elif (
             entry.domain == "switch"
             and "switch" not in roles
@@ -584,6 +592,8 @@ def snapshot(hass: HomeAssistant, machine: Machine, state: str) -> dict[str, Any
         "temperature": val("temperature"),
         "humidity": val("humidity"),
         "power_w": power_w(get(ents["power"])) if "power" in ents else None,
+        "air_quality": val("air_quality"),
+        "speed": text("speed"),
         "light_on": None if light is None else light.state == "on",
         "switch_on": None if switch is None else switch.state == "on",
         "camera": ents.get("camera"),

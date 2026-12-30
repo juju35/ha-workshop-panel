@@ -318,3 +318,35 @@ async def test_off_switch_and_unavailable_status_override_stale_state(hass: Home
     assert machine_state(hass, m) == k.STATE_OFFLINE
     hass.states.async_set("sensor.s", "idle")
     assert machine_state(hass, m) == k.STATE_ERROR
+
+
+async def test_air_quality_and_speed_roles_are_discovered(hass: HomeAssistant) -> None:
+    _device(
+        hass,
+        "bambu_lab",
+        "X1",
+        "X1C",
+        [("select", "x1_speed_profile"), ("sensor", "x1_pm2_5")],
+    )
+    _device(hass, "xtool", "P2", "P2", [])
+    entry = MockConfigEntry(domain="moonraker")
+    entry.add_to_hass(hass)
+    dev = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={("moonraker", "k1")}, name="K1", model="K1"
+    )
+    er.async_get(hass).async_get_or_create(
+        "sensor",
+        "moonraker",
+        "k1_particles",
+        suggested_object_id="k1_particles",
+        original_device_class="pm25",
+        device_id=dev.id,
+    )
+    by = {m.integration: m for m in all_machines(hass, {})}
+    assert by["bambu_lab"].entities["speed"] == "select.x1_speed_profile"
+    assert by["bambu_lab"].entities["air_quality"] == "sensor.x1_pm2_5"
+    assert by["moonraker"].entities["air_quality"] == "sensor.k1_particles"
+    hass.states.async_set("select.x1_speed_profile", "sport")
+    hass.states.async_set("sensor.x1_pm2_5", "42")
+    view = snapshot(hass, by["bambu_lab"], k.STATE_RUNNING)
+    assert view["speed"] == "sport" and view["air_quality"] == 42

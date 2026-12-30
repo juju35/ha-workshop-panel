@@ -12,6 +12,8 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         "paused": ("{machine}: job paused", "{job} is paused."),
         "error": ("{machine}: needs attention", "{job} is still running, but the machine reports an error."),
         "low_stock": ("Low stock", "{name}: {grams} g left."),
+        "upkeep_due": ("{machine}: upkeep due", "{task} is due."),
+        "shortage": ("{machine}: not enough filament", "{job} needs {needed} g, {available} g left."),
     },
     "fr": {
         "finished": ("{machine} : travail terminé", "{job} est terminé."),
@@ -19,6 +21,8 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         "paused": ("{machine} : travail en pause", "{job} est en pause."),
         "error": ("{machine} : à vérifier", "{job} continue, mais la machine signale une erreur."),
         "low_stock": ("Stock faible", "{name} : il reste {grams} g."),
+        "upkeep_due": ("{machine} : entretien à faire", "{task} est à faire."),
+        "shortage": ("{machine} : filament insuffisant", "{job} demande {needed} g, il reste {available} g."),
     },
     "de": {
         "finished": ("{machine}: Auftrag fertig", "{job} ist fertig."),
@@ -26,6 +30,8 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         "paused": ("{machine}: Auftrag pausiert", "{job} ist pausiert."),
         "error": ("{machine}: bitte prüfen", "{job} läuft weiter, aber die Maschine meldet einen Fehler."),
         "low_stock": ("Geringer Bestand", "{name}: noch {grams} g."),
+        "upkeep_due": ("{machine}: Wartung fällig", "{task} ist fällig."),
+        "shortage": ("{machine}: zu wenig Filament", "{job} benötigt {needed} g, noch {available} g."),
     },
     "es": {
         "finished": ("{machine}: trabajo terminado", "{job} ha terminado."),
@@ -33,6 +39,8 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         "paused": ("{machine}: trabajo en pausa", "{job} está en pausa."),
         "error": ("{machine}: requiere atención", "{job} continúa, pero la máquina indica un error."),
         "low_stock": ("Stock bajo", "{name}: quedan {grams} g."),
+        "upkeep_due": ("{machine}: mantenimiento pendiente", "{task} está pendiente."),
+        "shortage": ("{machine}: filamento insuficiente", "{job} necesita {needed} g, quedan {available} g."),
     },
     "it": {
         "finished": ("{machine}: lavoro terminato", "{job} è terminato."),
@@ -40,6 +48,8 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         "paused": ("{machine}: lavoro in pausa", "{job} è in pausa."),
         "error": ("{machine}: da controllare", "{job} continua, ma la macchina segnala un errore."),
         "low_stock": ("Scorta bassa", "{name}: restano {grams} g."),
+        "upkeep_due": ("{machine}: manutenzione dovuta", "{task} è da fare."),
+        "shortage": ("{machine}: filamento insufficiente", "{job} richiede {needed} g, restano {available} g."),
     },
     "nl": {
         "finished": ("{machine}: taak klaar", "{job} is klaar."),
@@ -47,6 +57,8 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         "paused": ("{machine}: taak gepauzeerd", "{job} is gepauzeerd."),
         "error": ("{machine}: controle nodig", "{job} loopt door, maar de machine meldt een fout."),
         "low_stock": ("Lage voorraad", "{name}: nog {grams} g."),
+        "upkeep_due": ("{machine}: onderhoud nodig", "{task} moet worden uitgevoerd."),
+        "shortage": ("{machine}: te weinig filament", "{job} heeft {needed} g nodig, nog {available} g."),
     },
     "pt": {
         "finished": ("{machine}: trabalho concluído", "{job} está concluído."),
@@ -54,6 +66,8 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         "paused": ("{machine}: trabalho em pausa", "{job} está em pausa."),
         "error": ("{machine}: requer atenção", "{job} continua, mas a máquina indica um erro."),
         "low_stock": ("Stock baixo", "{name}: restam {grams} g."),
+        "upkeep_due": ("{machine}: manutenção em atraso", "{task} está pendente."),
+        "shortage": ("{machine}: filamento insuficiente", "{job} precisa de {needed} g, restam {available} g."),
     },
     "pl": {
         "finished": ("{machine}: zadanie zakończone", "{job} zostało zakończone."),
@@ -61,6 +75,8 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         "paused": ("{machine}: zadanie wstrzymane", "{job} jest wstrzymane."),
         "error": ("{machine}: wymaga uwagi", "{job} trwa, ale maszyna zgłasza błąd."),
         "low_stock": ("Niski stan", "{name}: zostało {grams} g."),
+        "upkeep_due": ("{machine}: wymagany przegląd", "{task} jest do wykonania."),
+        "shortage": ("{machine}: za mało filamentu", "{job} wymaga {needed} g, zostało {available} g."),
     },
     "sr": {
         "finished": ("{machine}: посао завршен", "{job} је завршен."),
@@ -68,6 +84,8 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         "paused": ("{machine}: посао паузиран", "{job} је на паузи."),
         "error": ("{machine}: потребна провера", "{job} се наставља, али машина пријављује грешку."),
         "low_stock": ("Мале залихе", "{name}: остало је {grams} g."),
+        "upkeep_due": ("{machine}: потребно одржавање", "{task} је на реду."),
+        "shortage": ("{machine}: нема довољно филамента", "{job} тражи {needed} g, остало је {available} g."),
     },
     "sr-Latn": {
         "finished": ("{machine}: posao završen", "{job} je završen."),
@@ -75,6 +93,8 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         "paused": ("{machine}: posao pauziran", "{job} je na pauzi."),
         "error": ("{machine}: potrebna provera", "{job} se nastavlja, ali mašina prijavljuje grešku."),
         "low_stock": ("Male zalihe", "{name}: ostalo je {grams} g."),
+        "upkeep_due": ("{machine}: potrebno održavanje", "{task} je na redu."),
+        "shortage": ("{machine}: nema dovoljno filamenta", "{job} traži {needed} g, ostalo je {available} g."),
     },
     "ro": {
         "finished": ("{machine}: lucrare terminată", "{job} s-a terminat."),
@@ -82,6 +102,8 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         "paused": ("{machine}: lucrare în pauză", "{job} este în pauză."),
         "error": ("{machine}: necesită atenție", "{job} continuă, dar mașina semnalează o eroare."),
         "low_stock": ("Stoc redus", "{name}: au rămas {grams} g."),
+        "upkeep_due": ("{machine}: întreținere scadentă", "{task} trebuie efectuată."),
+        "shortage": ("{machine}: filament insuficient", "{job} necesită {needed} g, au rămas {available} g."),
     },
     "da": {
         "finished": ("{machine}: job færdigt", "{job} er færdigt."),
@@ -89,6 +111,8 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         "paused": ("{machine}: job på pause", "{job} er på pause."),
         "error": ("{machine}: kræver opmærksomhed", "{job} fortsætter, men maskinen melder en fejl."),
         "low_stock": ("Lav beholdning", "{name}: {grams} g tilbage."),
+        "upkeep_due": ("{machine}: vedligeholdelse forfalden", "{task} skal udføres."),
+        "shortage": ("{machine}: ikke nok filament", "{job} kræver {needed} g, {available} g tilbage."),
     },
     "sv": {
         "finished": ("{machine}: jobbet klart", "{job} är klart."),
@@ -96,6 +120,8 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         "paused": ("{machine}: jobbet pausat", "{job} är pausat."),
         "error": ("{machine}: behöver tillsyn", "{job} fortsätter, men maskinen rapporterar ett fel."),
         "low_stock": ("Lågt lager", "{name}: {grams} g kvar."),
+        "upkeep_due": ("{machine}: underhåll förfallet", "{task} behöver utföras."),
+        "shortage": ("{machine}: inte tillräckligt filament", "{job} kräver {needed} g, {available} g kvar."),
     },
     "bg": {
         "finished": ("{machine}: задачата е завършена", "{job} е готово."),
@@ -103,6 +129,8 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         "paused": ("{machine}: задачата е на пауза", "{job} е на пауза."),
         "error": ("{machine}: нужна е проверка", "{job} продължава, но машината съобщава за грешка."),
         "low_stock": ("Ниска наличност", "{name}: остават {grams} g."),
+        "upkeep_due": ("{machine}: нужна е поддръжка", "{task} е за изпълнение."),
+        "shortage": ("{machine}: недостатъчно филамент", "{job} изисква {needed} g, остават {available} g."),
     },
     "ru": {
         "finished": ("{machine}: задание завершено", "{job} готово."),
@@ -110,6 +138,8 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         "paused": ("{machine}: задание на паузе", "{job} на паузе."),
         "error": ("{machine}: требуется внимание", "{job} продолжается, но станок сообщает об ошибке."),
         "low_stock": ("Мало запаса", "{name}: осталось {grams} g."),
+        "upkeep_due": ("{machine}: требуется обслуживание", "{task} пора выполнить."),
+        "shortage": ("{machine}: недостаточно филамента", "{job} требует {needed} g, осталось {available} g."),
     },
     "uk": {
         "finished": ("{machine}: завдання завершено", "{job} готово."),
@@ -117,6 +147,8 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         "paused": ("{machine}: завдання на паузі", "{job} на паузі."),
         "error": ("{machine}: потрібна увага", "{job} триває, але верстат повідомляє про помилку."),
         "low_stock": ("Мало запасу", "{name}: залишилося {grams} g."),
+        "upkeep_due": ("{machine}: потрібне обслуговування", "{task} час виконати."),
+        "shortage": ("{machine}: недостатньо філаменту", "{job} потребує {needed} g, залишилося {available} g."),
     },
     "hu": {
         "finished": ("{machine}: a munka kész", "{job} elkészült."),
@@ -124,6 +156,8 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         "paused": ("{machine}: a munka szünetel", "{job} szünetel."),
         "error": ("{machine}: ellenőrzés szükséges", "{job} folytatódik, de a gép hibát jelez."),
         "low_stock": ("Alacsony készlet", "{name}: {grams} g maradt."),
+        "upkeep_due": ("{machine}: karbantartás esedékes", "{task} esedékes."),
+        "shortage": ("{machine}: nincs elég filament", "{job} igénye {needed} g, {available} g maradt."),
     },
     "sk": {
         "finished": ("{machine}: úloha dokončená", "{job} je hotová."),
@@ -131,6 +165,8 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         "paused": ("{machine}: úloha pozastavená", "{job} je pozastavená."),
         "error": ("{machine}: vyžaduje kontrolu", "{job} pokračuje, ale stroj hlási chybu."),
         "low_stock": ("Nízka zásoba", "{name}: zostáva {grams} g."),
+        "upkeep_due": ("{machine}: potrebná údržba", "{task} je na rade."),
+        "shortage": ("{machine}: málo filamentu", "{job} potrebuje {needed} g, zostáva {available} g."),
     },
     "cs": {
         "finished": ("{machine}: úloha dokončena", "{job} je hotová."),
@@ -138,6 +174,8 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         "paused": ("{machine}: úloha pozastavena", "{job} je pozastavena."),
         "error": ("{machine}: vyžaduje kontrolu", "{job} pokračuje, ale stroj hlásí chybu."),
         "low_stock": ("Nízká zásoba", "{name}: zbývá {grams} g."),
+        "upkeep_due": ("{machine}: nutná údržba", "{task} je na řadě."),
+        "shortage": ("{machine}: málo filamentu", "{job} potřebuje {needed} g, zbývá {available} g."),
     },
     "sl": {
         "finished": ("{machine}: opravilo končano", "{job} je končano."),
@@ -145,6 +183,8 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         "paused": ("{machine}: opravilo zaustavljeno", "{job} je začasno zaustavljeno."),
         "error": ("{machine}: potreben je pregled", "{job} se nadaljuje, vendar stroj javlja napako."),
         "low_stock": ("Nizka zaloga", "{name}: ostalo je {grams} g."),
+        "upkeep_due": ("{machine}: potrebno vzdrževanje", "{task} je zapadlo."),
+        "shortage": ("{machine}: premalo filamenta", "{job} potrebuje {needed} g, ostalo je {available} g."),
     },
     "lv": {
         "finished": ("{machine}: darbs pabeigts", "{job} ir pabeigts."),
@@ -152,6 +192,8 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         "paused": ("{machine}: darbs pauzēts", "{job} ir pauzēts."),
         "error": ("{machine}: jāpārbauda", "{job} turpinās, bet iekārta ziņo par kļūdu."),
         "low_stock": ("Mazs krājums", "{name}: atlikuši {grams} g."),
+        "upkeep_due": ("{machine}: jāveic apkope", "{task} ir jāizpilda."),
+        "shortage": ("{machine}: nepietiek filamenta", "{job} vajag {needed} g, atlikuši {available} g."),
     },
     "el": {
         "finished": ("{machine}: η εργασία ολοκληρώθηκε", "Το {job} ολοκληρώθηκε."),
@@ -159,6 +201,8 @@ TEXTS: dict[str, dict[str, tuple[str, str]]] = {
         "paused": ("{machine}: η εργασία σε παύση", "Το {job} είναι σε παύση."),
         "error": ("{machine}: χρειάζεται έλεγχο", "Το {job} συνεχίζεται, αλλά το μηχάνημα αναφέρει σφάλμα."),
         "low_stock": ("Χαμηλό απόθεμα", "{name}: απομένουν {grams} g."),
+        "upkeep_due": ("{machine}: απαιτείται συντήρηση", "Το {task} εκκρεμεί."),
+        "shortage": ("{machine}: ανεπαρκές νήμα", "Το {job} χρειάζεται {needed} g, απομένουν {available} g."),
     },
 }
 

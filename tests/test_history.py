@@ -7,7 +7,15 @@ from datetime import timedelta
 from homeassistant.util import dt as dt_util
 
 from custom_components.workshop import const as k
-from custom_components.workshop.history import Tracker, job_cost, mark_done, period_stats, suggest_tasks, task_status
+from custom_components.workshop.history import (
+    Tracker,
+    job_cost,
+    job_cost_parts,
+    mark_done,
+    period_stats,
+    suggest_tasks,
+    task_status,
+)
 
 NOW = dt_util.parse_datetime("2026-12-19T10:00:00+00:00")
 OPTIONS = dict(k.DEFAULTS)
@@ -218,3 +226,30 @@ def test_resin_and_filament_materials_are_kept_apart() -> None:
     ]
     stats = period_stats(jobs, NOW - timedelta(minutes=1), resin_machines={"legacy_resin"})
     assert stats["material_g"] == 45.5 and stats["material_ml"] == 200.0
+
+
+def test_job_cost_parts_and_overrides() -> None:
+    job = {"duration_s": 7200, "material_g": 100, "energy_kwh": 0.5}
+    parts = job_cost_parts(job, OPTIONS, k.KIND_PRINTER, kg_price=25, wear_price=0.5, electricity_price=0.4)
+    assert parts == {"material": 2.5, "energy": 0.2, "wear": 1.0, "total": 3.7}
+    assert job_cost(job, OPTIONS, k.KIND_PRINTER, kg_price=25, wear_price=0.5, electricity_price=0.4) == 3.7
+    jobs = [
+        {
+            "end": NOW.isoformat(),
+            "result": "finished",
+            "cost": 3.7,
+            "cost_material": 2.5,
+            "cost_energy": 0.2,
+            "cost_wear": 1.0,
+        },
+        {
+            "end": NOW.isoformat(),
+            "result": "finished",
+            "cost": 1.0,
+            "cost_material": 0.6,
+            "cost_energy": 0.1,
+            "cost_wear": 0.3,
+        },
+    ]
+    stats = period_stats(jobs, NOW - timedelta(minutes=1))
+    assert (stats["cost_material"], stats["cost_energy"], stats["cost_wear"]) == (3.1, 0.3, 1.3)

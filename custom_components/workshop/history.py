@@ -11,8 +11,15 @@ from homeassistant.util import dt as dt_util
 from . import const as k
 
 
-def job_cost(job: dict[str, Any], options: dict[str, Any], kind: str, kg_price: float | None = None) -> float:
-    """Material + energy + wear of a job, in the currency of Home Assistant."""
+def job_cost_parts(
+    job: dict[str, Any],
+    options: dict[str, Any],
+    kind: str,
+    kg_price: float | None = None,
+    wear_price: float | None = None,
+    electricity_price: float | None = None,
+) -> dict[str, float]:
+    """Material, energy, wear and total cost of a job, in the currency of Home Assistant."""
     active_s = max(0, (job.get("duration_s") or 0) - (job.get("paused_s") or 0))
     hours = active_s / 3600
     material = 0.0
@@ -21,13 +28,37 @@ def job_cost(job: dict[str, Any], options: dict[str, Any], kind: str, kg_price: 
             material = job["material_g"] / 1000 * float(options[k.CONF_RESIN_PRICE])
         else:
             material = job["material_g"] / 1000 * float(kg_price or options[k.CONF_FILAMENT_PRICE])
-    energy = (job.get("energy_kwh") or 0) * float(options[k.CONF_ELECTRICITY_PRICE])
-    wear = hours * float(options[k.CONF_WEAR_PRICE]) if kind in k.MACHINE_KINDS else 0.0
-    return round(material + energy + wear, 4)
+    elec_rate = float(options[k.CONF_ELECTRICITY_PRICE]) if electricity_price is None else float(electricity_price)
+    wear_rate = float(options[k.CONF_WEAR_PRICE]) if wear_price is None else float(wear_price)
+    energy = (job.get("energy_kwh") or 0) * elec_rate
+    wear = hours * wear_rate if kind in k.MACHINE_KINDS else 0.0
+    return {
+        "material": round(material, 4),
+        "energy": round(energy, 4),
+        "wear": round(wear, 4),
+        "total": round(material + energy + wear, 4),
+    }
+
+
+def job_cost(
+    job: dict[str, Any],
+    options: dict[str, Any],
+    kind: str,
+    kg_price: float | None = None,
+    wear_price: float | None = None,
+    electricity_price: float | None = None,
+) -> float:
+    """Material + energy + wear of a job, in the currency of Home Assistant."""
+    return job_cost_parts(job, options, kind, kg_price, wear_price, electricity_price)["total"]
 
 
 def expected_cost(
-    job: dict[str, Any], machine: dict[str, Any], options: dict[str, Any], kg_price: float | None = None
+    job: dict[str, Any],
+    machine: dict[str, Any],
+    options: dict[str, Any],
+    kg_price: float | None = None,
+    wear_price: float | None = None,
+    electricity_price: float | None = None,
 ) -> float | None:
     """The cost of a job once finished, from the slicer's weight and the time left; None while it cannot be told."""
     left, spent = machine.get("remaining_min"), job.get("duration_s") or 0
@@ -40,7 +71,7 @@ def expected_cost(
         "material_g": job["planned_g"],
         "energy_kwh": (job.get("energy_kwh") or 0) * total / spent,
     }
-    return job_cost(whole, options, machine["kind"], kg_price)
+    return job_cost(whole, options, machine["kind"], kg_price, wear_price, electricity_price)
 
 
 class Tracker:
@@ -158,6 +189,7 @@ class Tracker:
             job["energy_kwh"] = max(0.0, energy_kwh - job["energy_start"])
         job.pop("energy_start", None)
         job.pop("told", None)
+        job.pop("shortage_told", None)
         planned = job.pop("planned_g", None)
         if planned is not None and job["result"] == "finished":
             job["material_g"] = planned
@@ -288,6 +320,9 @@ def period_stats(jobs: list[dict[str, Any]], since: datetime, resin_machines: se
         "material_ml": round(sum(j.get("material_g") or 0 for j in chosen if is_resin(j)), 1),
         "energy_kwh": round(sum(j.get("energy_kwh") or 0 for j in chosen), 3),
         "cost": round(sum(j.get("cost") or 0 for j in chosen), 2),
+        "cost_material": round(sum(j.get("cost_material") or 0 for j in chosen), 2),
+        "cost_energy": round(sum(j.get("cost_energy") or 0 for j in chosen), 2),
+        "cost_wear": round(sum(j.get("cost_wear") or 0 for j in chosen), 2),
     }
 
 

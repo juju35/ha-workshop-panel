@@ -9,9 +9,17 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from homeassistant.exceptions import HomeAssistantError
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
 
-from custom_components.workshop.const import CONF_SOURCES, DOMAIN
+from custom_components.workshop.const import (
+    CONF_ELECTRICITY_PRICE_ENTITY,
+    CONF_NOTIFY,
+    CONF_SOURCES,
+    DOMAIN,
+    EVENT_JOB_FAILED,
+    EVENT_JOB_FINISHED,
+)
 
 
 async def _setup(hass: HomeAssistant) -> MockConfigEntry:
@@ -214,3 +222,94 @@ async def test_task_int_validation_and_null_power_threshold(hass: HomeAssistant,
         }
     )
     assert (await _result(client, 3))["success"]
+
+
+async def test_ws_job_update_and_delete(hass: HomeAssistant, hass_ws_client) -> None:
+    entry = await _setup(hass)
+    manager = entry.runtime_data
+    mid = manager.machines[0].id
+    manager.data["jobs"].append({"id": "j1", "machine": mid, "name": "Box", "result": "finished", "cost": 1.2})
+    manager.data["job_counts"][mid] = 1
+    await manager.async_refresh()
+    client = await hass_ws_client(hass)
+    await client.send_json(
+        {"id": 1, "type": f"{DOMAIN}/job", "op": "update", "job": "j1", "result": "failed", "note": "Spaghetti"}
+    )
+    assert (await _result(client, 1))["success"]
+    assert manager.data["jobs"][0]["result"] == "failed" and manager.data["jobs"][0]["note"] == "Spaghetti"
+    await client.send_json({"id": 2, "type": f"{DOMAIN}/job", "op": "delete", "job": "j1"})
+    assert (await _result(client, 2))["success"]
+    assert manager.data["jobs"] == [] and manager.data["job_counts"][mid] == 0
+    await client.send_json({"id": 3, "type": f"{DOMAIN}/job", "op": "delete", "job": "missing"})
+    assert not (await _result(client, 3))["success"]
+
+
+async def test_services_and_job_events(hass: HomeAssistant, freezer) -> None:
+    pressed = async_mock_service(hass, "button", "press")
+    finished = []
+    failed = []
+    hass.bus.async_listen(EVENT_JOB_FINISHED, lambda ev: finished.append(ev.data))
+    hass.bus.async_listen(EVENT_JOB_FAILED, lambda ev: failed.append(ev.data))
+    entry = await _setup(hass)
+    manager = entry.runtime_data
+    mid = manager.machines[0].id
+    task_id = manager.view["tasks"][0]["id"]
+    await hass.services.async_call(DOMAIN, "mark_task_done", {"task": task_id}, blocking=True)
+    await hass.services.async_call(DOMAIN, "machine_action", {"machine": mid, "action": "pause"}, blocking=True)
+    assert len(pressed) == 1
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(DOMAIN, "mark_task_done", {"task": "unknown"}, blocking=True)
+    freezer.tick(timedelta(minutes=5))
+    hass.states.async_set("sensor.p1s_print_status", "finish")
+    await manager.async_refresh()
+    await hass.async_block_till_done()
+    assert len(finished) == 1 and finished[0]["machine_id"] == mid and len(failed) == 0
+    hass.states.async_set("sensor.p1s_print_status", "printing")
+    await manager.async_refresh()
+    freezer.tick(timedelta(minutes=5))
+    hass.states.async_set("sensor.p1s_print_status", "failed")
+    await manager.async_refresh()
+    await hass.async_block_till_done()
+    assert len(failed) == 1
+
+
+async def test_dynamic_electricity_price_and_shortage_alert(hass: HomeAssistant) -> None:
+    sent = async_mock_service(hass, "notify", "phone")
+    hass.states.async_set("sensor.tariff", "0.42")
+    printer = MockConfigEntry(domain="bambu_lab")
+    printer.add_to_hass(hass)
+    dev = dr.async_get(hass).async_get_or_create(
+        config_entry_id=printer.entry_id, identifiers={("bambu_lab", "p1s")}, name="P1S", model="P1S"
+    )
+    reg = er.async_get(hass)
+    for obj, key in (
+        ("p1s_print_status", None),
+        ("p1s_print_progress", None),
+        ("p1s_print_weight", "print_weight"),
+        ("p1s_tray_1", "tray"),
+    ):
+        reg.async_get_or_create(
+            "sensor", "bambu_lab", obj, suggested_object_id=obj, translation_key=key, device_id=dev.id
+        )
+    hass.states.async_set("sensor.p1s_print_status", "printing")
+    hass.states.async_set("sensor.p1s_print_progress", "10")
+    hass.states.async_set("sensor.p1s_print_weight", "200", {"unit_of_measurement": "g"})
+    hass.states.async_set(
+        "sensor.p1s_tray_1", "PLA", {"type": "PLA", "color": "#00ae42", "remaining_weight_g": 80, "active": True}
+    )
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Workshop",
+        data={},
+        options={CONF_ELECTRICITY_PRICE_ENTITY: "sensor.tariff", CONF_NOTIFY: "notify.phone"},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    manager = entry.runtime_data
+    assert manager._electricity_price(manager.options) == 0.42
+    hass.states.async_set("sensor.tariff", "unavailable")
+    assert manager._electricity_price(manager.options) == manager.options["electricity_price"]
+    assert any(a["kind"] == "shortage" for a in manager.view["alerts"])
+    assert len(sent) == 1
+    assert await hass.config_entries.async_unload(entry.entry_id)

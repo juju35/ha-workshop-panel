@@ -82,6 +82,7 @@ RESIN_MODELS: Final = ("saturn", "mars", "jupiter", "photon", "halot", "sonic", 
 CONF_MACHINES: Final = "machines"  # overrides of found machines and machines added by hand, keyed by id
 CONF_HIDDEN: Final = "hidden"
 CONF_ELECTRICITY_PRICE: Final = "electricity_price"  # per kWh
+CONF_ELECTRICITY_PRICE_ENTITY: Final = "electricity_price_entity"  # optional sensor entity overriding fixed price
 CONF_FILAMENT_PRICE: Final = "filament_price"  # per kg
 CONF_RESIN_PRICE: Final = "resin_price"  # per litre
 CONF_WEAR_PRICE: Final = "wear_price"  # per machine hour
@@ -90,12 +91,14 @@ CONF_NOTIFY: Final = "notify"  # notify service ("notify.mobile_app_x"), empty: 
 CONF_NOTIFY_END: Final = "notify_end"
 CONF_NOTIFY_ERROR: Final = "notify_error"
 CONF_NOTIFY_LOW_STOCK: Final = "notify_low_stock"
+CONF_NOTIFY_UPKEEP: Final = "notify_upkeep"
 CONF_LOW_STOCK_GRAMS: Final = "low_stock_grams"
 CONF_AUTO_OFF: Final = "auto_off"  # turn the plug off once the machine has cooled down after a job
 CONF_AUTO_OFF_TEMP: Final = "auto_off_temp"
 CONF_AUTO_OFF_DELAY: Final = "auto_off_delay"  # minutes
 CONF_EXTRACTOR_FOLLOW: Final = "extractor_follow"  # run the extractors while a laser or an enclosed print runs
 CONF_EXTRACTOR_DELAY: Final = "extractor_delay"  # minutes after the end
+CONF_AIR_QUALITY_THRESHOLD: Final = "air_quality_threshold"  # run extractors when sensor >= threshold (0 = off)
 CONF_HIDE_HEADER: Final = "hide_header"  # "off" | "everyone" (the panel is for administrators only)
 # The header on phones: "normal" (90 px) or "tall" (118 px, the scene under the title)
 CONF_PHONE_HEADER: Final = "phone_header"
@@ -103,11 +106,17 @@ PHONE_HEADERS: Final = ("normal", "tall")
 CONF_BADGE: Final = "badge"
 CONF_SOURCES: Final = "sources"  # material sources turned on: ams, spoolman, filament_manager, spooltracker
 
+# Home Assistant bus events emitted by the integration.
+EVENT_JOB_FINISHED: Final = f"{DOMAIN}_job_finished"
+EVENT_JOB_FAILED: Final = f"{DOMAIN}_job_failed"
+EVENT_UPKEEP_DUE: Final = f"{DOMAIN}_upkeep_due"
+
 SOURCES: Final = ("ams", "spoolman", "filament_manager", "spooltracker")
 
 DEFAULTS: Final = {
     CONF_MACHINES: {},
     CONF_ELECTRICITY_PRICE: 0.25,
+    CONF_ELECTRICITY_PRICE_ENTITY: "",
     CONF_FILAMENT_PRICE: 20.0,
     CONF_RESIN_PRICE: 30.0,
     CONF_WEAR_PRICE: 0.30,
@@ -116,12 +125,14 @@ DEFAULTS: Final = {
     CONF_NOTIFY_END: True,
     CONF_NOTIFY_ERROR: True,
     CONF_NOTIFY_LOW_STOCK: True,
+    CONF_NOTIFY_UPKEEP: False,
     CONF_LOW_STOCK_GRAMS: 100,
     CONF_AUTO_OFF: False,
     CONF_AUTO_OFF_TEMP: 50,
     CONF_AUTO_OFF_DELAY: 10,
     CONF_EXTRACTOR_FOLLOW: False,
     CONF_EXTRACTOR_DELAY: 5,
+    CONF_AIR_QUALITY_THRESHOLD: 0,
     CONF_HIDE_HEADER: "off",
     CONF_PHONE_HEADER: "normal",
     CONF_BADGE: True,
@@ -157,6 +168,8 @@ ROLES: Final = (
     "error",
     "weight",
     "running",
+    "air_quality",
+    "speed",
 )
 
 # Bambu Lab: `code` of the print error sensor when the user stops a job, whose status is then the one of a failure.

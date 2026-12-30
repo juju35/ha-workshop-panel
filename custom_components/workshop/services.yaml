@@ -1,0 +1,34 @@
+mark_task_done:
+  name: Mark upkeep task done
+  description: Reset an upkeep task counter as completed now.
+  fields:
+    task:
+      name: Task ID
+      description: Identifier of the upkeep task to mark as done.
+      required: true
+      selector:
+        text:
+
+machine_action:
+  name: Machine action
+  description: Trigger a control action on a workshop machine.
+  fields:
+    machine:
+      name: Machine ID
+      description: Identifier of the machine.
+      required: true
+      selector:
+        text:
+    action:
+      name: Action
+      description: Action to execute on the machine.
+      required: true
+      selector:
+        select:
+          options:
+            - pause
+            - resume
+            - stop
+            - light
+            - power_on
+            - power_off

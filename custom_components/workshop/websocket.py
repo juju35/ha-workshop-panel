@@ -28,6 +28,7 @@ def _strict_int(value: Any) -> int:
 OPTIONAL_INT = vol.Any(None, vol.All(_strict_int, vol.Range(min=0, max=1_000_000)))
 SETTINGS = {
     vol.Optional(k.CONF_ELECTRICITY_PRICE): NUMBER,
+    vol.Optional(k.CONF_ELECTRICITY_PRICE_ENTITY): str,
     vol.Optional(k.CONF_FILAMENT_PRICE): NUMBER,
     vol.Optional(k.CONF_RESIN_PRICE): NUMBER,
     vol.Optional(k.CONF_WEAR_PRICE): NUMBER,
@@ -35,12 +36,14 @@ SETTINGS = {
     vol.Optional(k.CONF_NOTIFY_END): bool,
     vol.Optional(k.CONF_NOTIFY_ERROR): bool,
     vol.Optional(k.CONF_NOTIFY_LOW_STOCK): bool,
+    vol.Optional(k.CONF_NOTIFY_UPKEEP): bool,
     vol.Optional(k.CONF_LOW_STOCK_GRAMS): NUMBER,
     vol.Optional(k.CONF_AUTO_OFF): bool,
     vol.Optional(k.CONF_AUTO_OFF_TEMP): vol.All(vol.Coerce(float), vol.Range(min=0, max=150)),
     vol.Optional(k.CONF_AUTO_OFF_DELAY): vol.All(vol.Coerce(float), vol.Range(min=0, max=240)),
     vol.Optional(k.CONF_EXTRACTOR_FOLLOW): bool,
     vol.Optional(k.CONF_EXTRACTOR_DELAY): vol.All(vol.Coerce(float), vol.Range(min=0, max=120)),
+    vol.Optional(k.CONF_AIR_QUALITY_THRESHOLD): vol.All(vol.Coerce(float), vol.Range(min=0, max=10000)),
     vol.Optional(k.CONF_HIDE_HEADER): vol.In(("off", "everyone")),
     vol.Optional(k.CONF_PHONE_HEADER): vol.In(k.PHONE_HEADERS),
     vol.Optional(k.CONF_BADGE): bool,
@@ -55,6 +58,7 @@ MACHINE = {
     vol.Optional(k.CONF_HIDDEN): bool,
     vol.Optional("entities"): {vol.In(k.ROLES): vol.Any(str, None)},
     vol.Optional("power_threshold"): OPTIONAL_NUMBER,
+    vol.Optional(k.CONF_WEAR_PRICE): OPTIONAL_NUMBER,
     vol.Optional(k.CONF_AUTO_OFF): bool,
     vol.Optional("needs_extraction"): bool,
 }
@@ -74,7 +78,7 @@ def _manager(hass: HomeAssistant) -> Any:
 
 @callback
 def async_register(hass: HomeAssistant) -> None:
-    for command in (ws_subscribe, ws_action, ws_settings, ws_machine, ws_machine_delete, ws_task):
+    for command in (ws_subscribe, ws_action, ws_settings, ws_machine, ws_machine_delete, ws_task, ws_job):
         websocket_api.async_register_command(hass, command)
 
 
@@ -216,6 +220,36 @@ async def ws_task(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
         return
     try:
         await manager.async_task(msg["op"], payload)
+    except ValueError as err:
+        connection.send_error(msg["id"], "invalid", str(err))
+        return
+    except KeyError as err:
+        connection.send_error(msg["id"], "not_found", str(err))
+        return
+    connection.send_result(msg["id"])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{k.DOMAIN}/job",
+        vol.Required("op"): vol.In(("update", "delete")),
+        vol.Required("job"): str,
+        vol.Optional("result"): vol.In(("finished", "failed", "cancelled")),
+        vol.Optional("name"): str,
+        vol.Optional("note"): str,
+        vol.Optional("cost"): OPTIONAL_NUMBER,
+    }
+)
+@websocket_api.async_response
+async def ws_job(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    if (manager := _manager(hass)) is None:
+        _not_loaded(connection, msg)
+        return
+    payload = {key: value for key, value in msg.items() if key not in ("type", "op", "id", "job")}
+    payload["id"] = msg["job"]
+    try:
+        await manager.async_job(msg["op"], payload)
     except ValueError as err:
         connection.send_error(msg["id"], "invalid", str(err))
         return
