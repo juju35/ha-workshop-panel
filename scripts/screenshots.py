@@ -550,6 +550,13 @@ VIEW = {
     "low_stock": [r for r in STOCK if r["remaining_g"] < 100],
     "jobs": JOBS,
     "timeline": TIMELINE,
+    "period_starts": {
+        "today": "2026-12-19T00:00:00+00:00",
+        "hours24": "2026-12-18T12:24:00+00:00",
+        "week": "2026-12-13T00:00:00+00:00",
+        "days30": "2026-11-20T00:00:00+00:00",
+        "month": "2026-12-01T00:00:00+00:00",
+    },
     "stats": {
         "today": stats(4, 3, 1, 5.7, 79, 1.22, 6.66, resin=18),
         "week": stats(19, 17, 2, 41, 640, 8.4, 31.2),
