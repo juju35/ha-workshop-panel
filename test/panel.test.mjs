@@ -675,7 +675,7 @@ test("history filters, cost breakdown, job deletion confirmation and csv escapin
   assert.match(el._confirm.text, /Bracket · Delete/);
   el._do_confirm();
   assert.equal(sent.length, 1);
-  assert.deepEqual(sent[0], { type: "workshop/job", op: "delete", job: "j2" });
+  assert.deepEqual({ ...sent[0] }, { type: "workshop/job", op: "delete", job: "j2" });
 });
 
 test("upkeep shows history log and inline edit editor for non-head tasks", () => {

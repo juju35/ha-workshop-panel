@@ -45,11 +45,10 @@ def job_cost(
     options: dict[str, Any],
     kind: str,
     kg_price: float | None = None,
-    wear_price: float | None = None,
-    electricity_price: float | None = None,
+    **rates: float | None,
 ) -> float:
     """Material + energy + wear of a job, in the currency of Home Assistant."""
-    return job_cost_parts(job, options, kind, kg_price, wear_price, electricity_price)["total"]
+    return job_cost_parts(job, options, kind, kg_price, **rates)["total"]
 
 
 def expected_cost(

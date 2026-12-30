@@ -86,6 +86,18 @@ def _not_loaded(connection: websocket_api.ActiveConnection, msg: dict[str, Any])
     connection.send_error(msg["id"], "not_loaded", "Workshop is not loaded")
 
 
+async def _run_manager_op(connection: websocket_api.ActiveConnection, msg_id: int, coro: Any) -> None:
+    try:
+        await coro
+    except ValueError as err:
+        connection.send_error(msg_id, "invalid", str(err))
+        return
+    except KeyError as err:
+        connection.send_error(msg_id, "not_found", str(err))
+        return
+    connection.send_result(msg_id)
+
+
 @websocket_api.require_admin
 @websocket_api.websocket_command(
     {vol.Required("type"): f"{k.DOMAIN}/subscribe", vol.Optional("changes", default=False): bool}
@@ -218,15 +230,7 @@ async def ws_task(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
     if msg["op"] != "add" and not payload.get("id"):
         connection.send_error(msg["id"], "invalid", "task is required")
         return
-    try:
-        await manager.async_task(msg["op"], payload)
-    except ValueError as err:
-        connection.send_error(msg["id"], "invalid", str(err))
-        return
-    except KeyError as err:
-        connection.send_error(msg["id"], "not_found", str(err))
-        return
-    connection.send_result(msg["id"])
+    await _run_manager_op(connection, msg["id"], manager.async_task(msg["op"], payload))
 
 
 @websocket_api.require_admin
@@ -248,12 +252,4 @@ async def ws_job(hass: HomeAssistant, connection: websocket_api.ActiveConnection
         return
     payload = {key: value for key, value in msg.items() if key not in ("type", "op", "id", "job")}
     payload["id"] = msg["job"]
-    try:
-        await manager.async_job(msg["op"], payload)
-    except ValueError as err:
-        connection.send_error(msg["id"], "invalid", str(err))
-        return
-    except KeyError as err:
-        connection.send_error(msg["id"], "not_found", str(err))
-        return
-    connection.send_result(msg["id"])
+    await _run_manager_op(connection, msg["id"], manager.async_job(msg["op"], payload))

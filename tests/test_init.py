@@ -6,10 +6,10 @@ from datetime import timedelta
 
 import pytest
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
-from homeassistant.exceptions import HomeAssistantError
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
 
 from custom_components.workshop.const import (
@@ -308,6 +308,8 @@ async def test_dynamic_electricity_price_and_shortage_alert(hass: HomeAssistant)
     await hass.async_block_till_done()
     manager = entry.runtime_data
     assert manager._electricity_price(manager.options) == 0.42
+    await manager.async_refresh()
+    await hass.async_block_till_done()
     hass.states.async_set("sensor.tariff", "unavailable")
     assert manager._electricity_price(manager.options) == manager.options["electricity_price"]
     assert any(a["kind"] == "shortage" for a in manager.view["alerts"])
