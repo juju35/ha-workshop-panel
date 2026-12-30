@@ -26,6 +26,7 @@ def _strict_int(value: Any) -> int:
 
 
 OPTIONAL_INT = vol.Any(None, vol.All(_strict_int, vol.Range(min=0, max=1_000_000)))
+TIME_HHMM = vol.Any("", vol.Match(r"^([01]\d|2[0-3]):[0-5]\d$"))
 SETTINGS = {
     vol.Optional(k.CONF_ELECTRICITY_PRICE): NUMBER,
     vol.Optional(k.CONF_ELECTRICITY_PRICE_ENTITY): str,
@@ -37,6 +38,9 @@ SETTINGS = {
     vol.Optional(k.CONF_NOTIFY_ERROR): bool,
     vol.Optional(k.CONF_NOTIFY_LOW_STOCK): bool,
     vol.Optional(k.CONF_NOTIFY_UPKEEP): bool,
+    vol.Optional(k.CONF_QUIET_START): TIME_HHMM,
+    vol.Optional(k.CONF_QUIET_END): TIME_HHMM,
+    vol.Optional(k.CONF_QUIET_ALLOW_ERRORS): bool,
     vol.Optional(k.CONF_LOW_STOCK_GRAMS): NUMBER,
     vol.Optional(k.CONF_AUTO_OFF): bool,
     vol.Optional(k.CONF_AUTO_OFF_TEMP): vol.All(vol.Coerce(float), vol.Range(min=0, max=150)),
@@ -202,6 +206,24 @@ async def ws_machine_delete(
     connection.send_result(msg["id"])
 
 
+async def _run_item_op(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any], id_key: str, method: str
+) -> None:
+    if (manager := _manager(hass)) is None:
+        _not_loaded(connection, msg)
+        return
+    payload = {key: value for key, value in msg.items() if key not in ("type", "op", "id", id_key)}
+    if id_key in msg:
+        payload["id"] = msg[id_key]
+    if msg["op"] == "add" and not payload.get("machine"):
+        connection.send_error(msg["id"], "invalid", "machine is required")
+        return
+    if msg["op"] != "add" and not payload.get("id"):
+        connection.send_error(msg["id"], "invalid", f"{id_key} is required")
+        return
+    await _run_manager_op(connection, msg["id"], getattr(manager, method)(msg["op"], payload))
+
+
 @websocket_api.require_admin
 @websocket_api.websocket_command(
     {
@@ -218,38 +240,26 @@ async def ws_machine_delete(
 )
 @websocket_api.async_response
 async def ws_task(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    if (manager := _manager(hass)) is None:
-        _not_loaded(connection, msg)
-        return
-    payload = {key: value for key, value in msg.items() if key not in ("type", "op", "id", "task")}
-    if "task" in msg:
-        payload["id"] = msg["task"]
-    if msg["op"] == "add" and not payload.get("machine"):
-        connection.send_error(msg["id"], "invalid", "machine is required")
-        return
-    if msg["op"] != "add" and not payload.get("id"):
-        connection.send_error(msg["id"], "invalid", "task is required")
-        return
-    await _run_manager_op(connection, msg["id"], manager.async_task(msg["op"], payload))
+    await _run_item_op(hass, connection, msg, "task", "async_task")
 
 
 @websocket_api.require_admin
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{k.DOMAIN}/job",
-        vol.Required("op"): vol.In(("update", "delete")),
-        vol.Required("job"): str,
+        vol.Required("op"): vol.In(("add", "update", "delete")),
+        vol.Optional("job"): str,
+        vol.Optional("machine"): str,
         vol.Optional("result"): vol.In(("finished", "failed", "cancelled")),
         vol.Optional("name"): str,
         vol.Optional("note"): str,
+        vol.Optional("duration_min"): OPTIONAL_NUMBER,
+        vol.Optional("material_g"): OPTIONAL_NUMBER,
+        vol.Optional("energy_kwh"): OPTIONAL_NUMBER,
+        vol.Optional("end"): str,
         vol.Optional("cost"): OPTIONAL_NUMBER,
     }
 )
 @websocket_api.async_response
 async def ws_job(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    if (manager := _manager(hass)) is None:
-        _not_loaded(connection, msg)
-        return
-    payload = {key: value for key, value in msg.items() if key not in ("type", "op", "id", "job")}
-    payload["id"] = msg["job"]
-    await _run_manager_op(connection, msg["id"], manager.async_job(msg["op"], payload))
+    await _run_item_op(hass, connection, msg, "job", "async_job")

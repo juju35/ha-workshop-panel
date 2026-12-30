@@ -23,6 +23,15 @@
       },
       "month_cost": {
         "name": "Pris denne måned"
+      },
+      "month_energy": {
+        "name": "Energi denne måned"
+      },
+      "overdue_upkeep": {
+        "name": "Forfaldne vedligeholdelsesopgaver"
+      },
+      "next_end": {
+        "name": "Næste jobslut"
       }
     }
   }

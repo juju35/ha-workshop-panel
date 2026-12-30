@@ -23,6 +23,15 @@
       },
       "month_cost": {
         "name": "Izmaksas šomēnes"
+      },
+      "month_energy": {
+        "name": "Enerģija šomēnes"
+      },
+      "overdue_upkeep": {
+        "name": "Nokavētie apkopes darbi"
+      },
+      "next_end": {
+        "name": "Nākamās darbības beigas"
       }
     }
   }

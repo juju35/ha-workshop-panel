@@ -23,6 +23,15 @@
       },
       "month_cost": {
         "name": "E havi költség"
+      },
+      "month_energy": {
+        "name": "Energia ebben a hónapban"
+      },
+      "overdue_upkeep": {
+        "name": "Lejárt karbantartási feladatok"
+      },
+      "next_end": {
+        "name": "Következő munka vége"
       }
     }
   }

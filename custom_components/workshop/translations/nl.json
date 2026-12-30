@@ -23,6 +23,15 @@
       },
       "month_cost": {
         "name": "Kosten deze maand"
+      },
+      "month_energy": {
+        "name": "Energie deze maand"
+      },
+      "overdue_upkeep": {
+        "name": "Achterstallige onderhoudstaken"
+      },
+      "next_end": {
+        "name": "Volgend einde taak"
       }
     }
   }

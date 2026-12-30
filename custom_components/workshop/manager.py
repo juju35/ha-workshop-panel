@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import uuid
 from datetime import datetime, timedelta
 from math import isfinite
 from typing import Any
@@ -57,6 +58,30 @@ PAUSE_ANSWER = timedelta(minutes=2)  # a pause this soon after the panel asked f
 
 def options_of(entry: ConfigEntry) -> dict[str, Any]:
     return {**k.DEFAULTS, **entry.options}
+
+
+def _parse_hhmm(value: str) -> int | None:
+    parts = value.strip().split(":")
+    if len(parts) != 2 or not all(p.isdigit() for p in parts):
+        return None
+    hour, minute = int(parts[0]), int(parts[1])
+    return hour * 60 + minute if 0 <= hour < 24 and 0 <= minute < 60 else None
+
+
+def in_quiet_hours(options: dict[str, Any], now: datetime) -> bool:
+    start = _parse_hhmm(str(options.get(k.CONF_QUIET_START) or ""))
+    end = _parse_hhmm(str(options.get(k.CONF_QUIET_END) or ""))
+    if start is None or end is None or start == end:
+        return False
+    local = dt_util.as_local(now)
+    minute = local.hour * 60 + local.minute
+    return start <= minute < end if start < end else minute >= start or minute < end
+
+
+def _format_duration(seconds: float) -> str:
+    total_min = max(0, round(seconds / 60))
+    hours, mins = divmod(total_min, 60)
+    return f"{hours} h {mins:02d}" if hours else f"{mins} min"
 
 
 class WorkshopManager:
@@ -237,7 +262,7 @@ class WorkshopManager:
                         needed=shortage["needed_g"],
                         available=shortage["available_g"],
                     )
-                    await self._notify(title, message, self._picture(machine))
+                    await self._notify(title, message, self._picture(machine), critical=True)
             view["job_started"] = job["start"] if job else None
             so_far = job and {
                 **job,
@@ -417,9 +442,15 @@ class WorkshopManager:
 
     # ── Notifications ──
 
-    async def _notify(self, title: str, message: str, data: dict[str, Any] | None = None) -> None:
+    async def _notify(
+        self, title: str, message: str, data: dict[str, Any] | None = None, *, critical: bool = False
+    ) -> None:
         target = str(self.options[k.CONF_NOTIFY] or "").strip()
         if not target:
+            return
+        if in_quiet_hours(self.options, dt_util.utcnow()) and not (
+            critical and self.options[k.CONF_QUIET_ALLOW_ERRORS]
+        ):
             return
         domain, _, service = target.partition(".")
         if not service:
@@ -447,7 +478,15 @@ class WorkshopManager:
             machine=machine.name,
             job=job.get("name") or "",
         )
-        await self._notify(title, message, self._picture(machine))
+        if not failed:
+            details: list[str] = []
+            if (duration := job.get("duration_s") or 0) >= 60:
+                details.append(_format_duration(duration))
+            if (cost := job.get("cost")) is not None and cost > 0:
+                details.append(f"{cost:.2f} {self.hass.config.currency}")
+            if details:
+                message = f"{message} ({' · '.join(details)})"
+        await self._notify(title, message, self._picture(machine), critical=failed)
 
     @staticmethod
     def _picture(machine: Machine) -> dict[str, Any] | None:
@@ -480,7 +519,9 @@ class WorkshopManager:
         if new == ["paused"] and by_hand:
             return True
         title, message = notify_text(self.hass.config.language, new[0], machine=machine.name, job=job.get("name") or "")
-        await self._notify(title, f"{message} {view['error']}" if view["error"] else message, self._picture(machine))
+        await self._notify(
+            title, f"{message} {view['error']}" if view["error"] else message, self._picture(machine), critical=True
+        )
         return True
 
     async def _notify_stock(self, rows: list[dict[str, Any]], options: dict[str, Any], now: datetime) -> None:
@@ -692,27 +733,77 @@ class WorkshopManager:
 
     async def async_job(self, op: str, payload: dict[str, Any]) -> None:
         jobs: list[dict[str, Any]] = self.data["jobs"]
-        job = next((j for j in jobs if j.get("id") == payload["id"]), None)
-        if job is None:
-            raise KeyError(payload["id"])
-        if op == "delete":
-            jobs.remove(job)
-            mid = job.get("machine")
-            if mid and self.data["job_counts"].get(mid, 0) > 0:
-                self.data["job_counts"][mid] -= 1
-        elif op == "update":
-            if "result" in payload:
-                job["result"] = payload["result"]
-            if "name" in payload:
-                job["name"] = payload["name"].strip()
-            if "note" in payload:
-                note = payload["note"].strip()[:200]
-                if note:
-                    job["note"] = note
-                else:
-                    job.pop("note", None)
-            if "cost" in payload and payload["cost"] is not None:
+        if op == "add":
+            machine = next((m for m in self.machines if m.id == payload["machine"]), None)
+            if machine is None:
+                raise KeyError(payload["machine"])
+            duration_s = round(float(payload.get("duration_min") or 0) * 60)
+            end = dt_util.parse_datetime(payload.get("end") or "") or dt_util.utcnow()
+            if end.tzinfo is None:
+                end = end.replace(tzinfo=dt_util.get_default_time_zone())
+            start = end - timedelta(seconds=duration_s)
+            material_g = payload.get("material_g")
+            note = str(payload.get("note") or "").strip()[:200]
+            job: dict[str, Any] = {
+                "id": uuid.uuid4().hex[:12],
+                "machine": machine.id,
+                "name": str(payload.get("name") or "").strip(),
+                "start": start.isoformat(),
+                "end": end.isoformat(),
+                "duration_s": duration_s,
+                "result": payload.get("result") or "finished",
+                "energy_kwh": payload.get("energy_kwh"),
+                "material_g": material_g,
+                "manual": True,
+            }
+            if machine.kind == k.KIND_RESIN and material_g is not None:
+                job["material_unit"] = "ml"
+            if note:
+                job["note"] = note
+            if payload.get("cost") is not None:
                 job["cost"] = round(float(payload["cost"]), 4)
+            else:
+                options = self.options
+                price_kg = kg_price(stock(self.hass, options[k.CONF_SOURCES]), float(options[k.CONF_FILAMENT_PRICE]))
+                parts = job_cost_parts(
+                    job,
+                    options,
+                    machine.kind,
+                    price_kg,
+                    wear_price=machine.settings.get(k.CONF_WEAR_PRICE),
+                    electricity_price=self._electricity_price(options),
+                )
+                job["cost"] = parts["total"]
+                job["cost_material"] = parts["material"]
+                job["cost_energy"] = parts["energy"]
+                job["cost_wear"] = parts["wear"]
+            jobs.append(job)
+            jobs.sort(key=lambda item: item.get("end") or "")
+            del jobs[: -k.HISTORY_MAX]
+            self.data["job_counts"][machine.id] = self.data["job_counts"].get(machine.id, 0) + 1
+            self.data["hours"][machine.id] = self.data["hours"].get(machine.id, 0) + duration_s
+        else:
+            job = next((j for j in jobs if j.get("id") == payload["id"]), None)
+            if job is None:
+                raise KeyError(payload["id"])
+            if op == "delete":
+                jobs.remove(job)
+                mid = job.get("machine")
+                if mid and self.data["job_counts"].get(mid, 0) > 0:
+                    self.data["job_counts"][mid] -= 1
+            elif op == "update":
+                if "result" in payload:
+                    job["result"] = payload["result"]
+                if "name" in payload:
+                    job["name"] = payload["name"].strip()
+                if "note" in payload:
+                    note = payload["note"].strip()[:200]
+                    if note:
+                        job["note"] = note
+                    else:
+                        job.pop("note", None)
+                if "cost" in payload and payload["cost"] is not None:
+                    job["cost"] = round(float(payload["cost"]), 4)
         await self._save_now()
         await self.async_refresh()
 

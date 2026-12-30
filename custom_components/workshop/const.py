@@ -92,6 +92,9 @@ CONF_NOTIFY_END: Final = "notify_end"
 CONF_NOTIFY_ERROR: Final = "notify_error"
 CONF_NOTIFY_LOW_STOCK: Final = "notify_low_stock"
 CONF_NOTIFY_UPKEEP: Final = "notify_upkeep"
+CONF_QUIET_START: Final = "quiet_start"
+CONF_QUIET_END: Final = "quiet_end"
+CONF_QUIET_ALLOW_ERRORS: Final = "quiet_allow_errors"
 CONF_LOW_STOCK_GRAMS: Final = "low_stock_grams"
 CONF_AUTO_OFF: Final = "auto_off"  # turn the plug off once the machine has cooled down after a job
 CONF_AUTO_OFF_TEMP: Final = "auto_off_temp"
@@ -126,6 +129,9 @@ DEFAULTS: Final = {
     CONF_NOTIFY_ERROR: True,
     CONF_NOTIFY_LOW_STOCK: True,
     CONF_NOTIFY_UPKEEP: False,
+    CONF_QUIET_START: "",
+    CONF_QUIET_END: "",
+    CONF_QUIET_ALLOW_ERRORS: True,
     CONF_LOW_STOCK_GRAMS: 100,
     CONF_AUTO_OFF: False,
     CONF_AUTO_OFF_TEMP: 50,

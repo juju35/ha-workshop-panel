@@ -23,6 +23,15 @@
       },
       "month_cost": {
         "name": "Coût du mois"
+      },
+      "month_energy": {
+        "name": "Énergie du mois"
+      },
+      "overdue_upkeep": {
+        "name": "Tâches d’entretien en retard"
+      },
+      "next_end": {
+        "name": "Prochaine fin de travail"
       }
     }
   }

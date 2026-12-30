@@ -23,6 +23,15 @@
       },
       "month_cost": {
         "name": "Costul lunii"
+      },
+      "month_energy": {
+        "name": "Energie luna aceasta"
+      },
+      "overdue_upkeep": {
+        "name": "Sarcini de întreținere întârziate"
+      },
+      "next_end": {
+        "name": "Următorul sfârșit de lucrare"
       }
     }
   }

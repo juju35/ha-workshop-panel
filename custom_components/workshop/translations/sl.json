@@ -23,6 +23,15 @@
       },
       "month_cost": {
         "name": "Strošek ta mesec"
+      },
+      "month_energy": {
+        "name": "Energija ta mesec"
+      },
+      "overdue_upkeep": {
+        "name": "Zapadla vzdrževalna opravila"
+      },
+      "next_end": {
+        "name": "Naslednji konec opravila"
       }
     }
   }

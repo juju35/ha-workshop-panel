@@ -23,6 +23,15 @@
       },
       "month_cost": {
         "name": "Koszt w tym miesiącu"
+      },
+      "month_energy": {
+        "name": "Energia w tym miesiącu"
+      },
+      "overdue_upkeep": {
+        "name": "Zaległe zadania konserwacji"
+      },
+      "next_end": {
+        "name": "Następne zakończenie zadania"
       }
     }
   }

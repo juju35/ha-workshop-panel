@@ -23,6 +23,15 @@
       },
       "month_cost": {
         "name": "Trošak ovog meseca"
+      },
+      "month_energy": {
+        "name": "Energija ovog meseca"
+      },
+      "overdue_upkeep": {
+        "name": "Zakasneli zadaci održavanja"
+      },
+      "next_end": {
+        "name": "Sledeći završetak posla"
       }
     }
   }

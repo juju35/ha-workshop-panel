@@ -23,6 +23,15 @@
       },
       "month_cost": {
         "name": "Kostnad denna månad"
+      },
+      "month_energy": {
+        "name": "Energi denna månad"
+      },
+      "overdue_upkeep": {
+        "name": "Förfallna underhållsuppgifter"
+      },
+      "next_end": {
+        "name": "Nästa jobbslut"
       }
     }
   }

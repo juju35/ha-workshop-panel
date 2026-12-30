@@ -23,6 +23,15 @@
       },
       "month_cost": {
         "name": "Náklady tento měsíc"
+      },
+      "month_energy": {
+        "name": "Energie tento měsíc"
+      },
+      "overdue_upkeep": {
+        "name": "Zpožděné úlohy údržby"
+      },
+      "next_end": {
+        "name": "Další konec úlohy"
       }
     }
   }
