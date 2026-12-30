@@ -12,7 +12,7 @@ import { WS_STYLES } from "./styles.js";
 const wsNodeKey = (node) => {
   if (node.nodeType !== 1) return node.nodeName;
   const d = node.dataset;
-  return [node.nodeName, d.key ?? node.classList[0], d.action, d.machine, d.op, d.task, d.tab, d.period,
+  return [node.nodeName, d.key ?? node.classList[0], d.action, d.machine, d.op, d.task, d.job, d.tab, d.period,
     d.source, d.media, d.color, d.kind, d.form, d.camera, d.ref, node.getAttribute("name")].join("|");
 };
 
@@ -68,7 +68,7 @@ export class WorkshopPanel extends HTMLElement {
     this._error = null;
     this._tab = new URLSearchParams(location.search).get("tab") || "workshop";
     if (!WS_TABS.some((t) => t.id === this._tab)) this._tab = "workshop";
-    this._ui = { kind: "all", selected: null, source: "all", material: "", color: "", search: "", period: "today", upkeepMachine: "all" };
+    this._ui = { kind: "all", selected: null, source: "all", material: "", color: "", search: "", period: "today", upkeepMachine: "all", jobMachine: "all", jobResult: "all", jobSearch: "", editJob: null, editTask: null };
     this._folded = false;
     this._confirm = null;
     this.shadowRoot.addEventListener("click", (e) => this._onClick(e));
@@ -193,8 +193,8 @@ export class WorkshopPanel extends HTMLElement {
   }
 
   _render(fromData = false) {
-    // The settings editor can contain thousands of entity choices. Leave it alone while editing.
-    if (fromData && this._tab === "settings" && this._typing()) {
+    // The settings editor and inline editors can hold unsaved input. Leave them alone while editing.
+    if (fromData && (this._tab === "settings" || this._ui.editJob || this._ui.editTask) && this._typing()) {
       this._renderTop();
       return;
     }

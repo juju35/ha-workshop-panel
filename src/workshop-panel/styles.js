@@ -227,6 +227,13 @@ td { padding: 10px 8px; border-top: 1px solid var(--ws-line); } .j-job { font-we
 .mrow { display: flex; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--ws-line); flex-wrap: wrap; }
 .mrow strong { display: block; }
 .editor { background: var(--ws-tile); border-radius: 10px; padding: 14px; margin: 4px 0 10px; display: flex; flex-direction: column; gap: 8px; }
+.inline-edit { width: 100%; box-sizing: border-box; }
+.edit-row td { padding: 4px 0 10px; border-top: 0; }
+.cost-break { margin: 8px 0 0; }
+.job-note { font-weight: 400; margin-top: 2px; }
+.job-filters { margin-bottom: 10px; align-items: flex-end; }
+.task-log { margin-top: 4px; }
+.task-log summary { cursor: pointer; }
 dialog { margin: 120px auto auto; padding: 0; border: 0; border-radius: 10px; width: min(420px, 92vw); background: var(--ws-card); color: inherit; box-shadow: 0 20px 50px rgba(0,0,0,.35); }
 dialog::backdrop { background: rgba(0,0,0,.45); }
 .dialog { padding: 18px 20px; }
@@ -316,6 +323,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
   .jobs .j-job { grid-column: span 4; order: 1; overflow-wrap: anywhere; } .jobs .j-result { order: 1; text-align: right; }
   .jobs .j-machine, .jobs .j-end { grid-column: span 3; order: 2; font-size: 13px; color: var(--secondary-text-color); }
   .jobs .j-end { order: 3; } .jobs .j-end, .jobs .j-cost { text-align: right; } .jobs .j-material { text-align: center; }
+  .jobs .j-actions { grid-column: 1 / -1; order: 5; text-align: right; }
   .jobs.one .j-end { grid-column: 1 / -1; text-align: left; }
   .tab-history .scrollx { max-height: min(70vh, 560px); }
 }

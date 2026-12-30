@@ -26,7 +26,11 @@ export class WorkshopOverview {
     if (!alerts.length) return "";
     const rows = alerts
       .map((a) => {
-        const text = a.kind === "task" ? this._taskName({ ...a, name: a.text }) : a.text || this._t(`state_${a.state}`);
+        const text = a.kind === "task"
+          ? this._taskName({ ...a, name: a.text })
+          : a.kind === "shortage"
+            ? this._t("shortage_alert", { needed: wsMass(a.needed_g, this._locale), available: wsMass(a.available_g, this._locale) })
+            : a.text || this._t(`state_${a.state}`);
         const tab = a.kind === "task" ? "upkeep" : "machines";
         return `<button class="alert-row" data-action="alert" data-machine="${a.machine}" data-target="${tab}">${wsIcon("M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", 18)}<strong>${wsEsc(a.name)}</strong><span class="grow">${wsEsc(text || "")}</span>${wsIcon("M9 6l6 6-6 6", 16)}</button>`;
       })

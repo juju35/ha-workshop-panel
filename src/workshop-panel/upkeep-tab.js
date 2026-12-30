@@ -1,5 +1,5 @@
 // ── Upkeep tab: the tasks of each machine, how far they are, marked done in one click; a task added by hand ──
-import { wsDay, wsEsc, wsNum } from "./format.js";
+import { wsDay, wsEsc, wsIcon, wsNum } from "./format.js";
 
 const WS_TASK_TONE = { overdue: "bad", soon: "warn", ok: "ok", offline: "idle" };
 
@@ -19,12 +19,41 @@ export class WorkshopUpkeep {
 
   _taskButtons(t, available = true) {
     const done = available ? `<button class="btn small" data-action="task_done" data-task="${t.id}">${this._t("mark_done")}</button>` : "";
-    return `${done}<button class="btn small ghost" data-action="task_delete" data-task="${t.id}" aria-label="${wsEsc(this._t("delete"))}">✕</button>`;
+    const edit = !t.head ? `<button type="button" class="btn small ghost" data-action="task_edit" data-task="${t.id}" aria-label="${wsEsc(this._t("edit_task"))}">${wsIcon("M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z", 14)}</button>` : "";
+    return `${done}${edit}<button class="btn small ghost" data-action="task_delete" data-task="${t.id}" aria-label="${wsEsc(this._t("delete"))}">✕</button>`;
   }
 
   _taskRow(t, machine = "") {
     const tone = WS_TASK_TONE[t.state];
-    return `<div class="task" data-key="${t.id}"><div class="grow2"><strong>${wsEsc(this._taskName(t))}</strong>${machine ? `<div class="lbl">${wsEsc(machine)}</div>` : ""}</div><div class="grow"><div class="bar"><div class="${tone}" style="width:${Math.min(100, t.ratio * 100)}%"></div></div><span class="lbl small">${wsEsc(this._taskWhen(t))}</span></div><span class="pill ${tone}">${this._t(t.state === "offline" ? "state_offline" : `upkeep_${t.state}`)}</span>${this._taskButtons(t, !t.head || t.left != null)}</div>`;
+    const zone = this._hass.config?.time_zone;
+    const log = t.log?.length
+      ? `<details class="task-log"><summary class="lbl small">${wsEsc(this._t("history_log"))} · ${t.log.length}</summary><div class="lbl small">${t.log.map((d) => wsDay(d, this._locale, zone)).join(" · ")}</div></details>`
+      : "";
+    const editor = !t.head && this._ui.editTask === t.id
+      ? `<form class="editor inline-edit" data-form="task_edit" data-task="${wsEsc(t.id)}"><div class="grid3"><label><span class="lbl small">${this._t("task_name")}</span><input name="name" value="${wsEsc(t.name || "")}"></label><label><span class="lbl small">${this._t("every_hours")}</span><input name="every_hours" type="number" min="0" step="any" value="${wsEsc(t.every_hours ?? "")}"></label><label><span class="lbl small">${this._t("every_jobs")}</span><input name="every_jobs" type="number" min="0" step="1" value="${wsEsc(t.every_jobs ?? "")}"></label><label><span class="lbl small">${this._t("every_days")}</span><input name="every_days" type="number" min="0" step="1" value="${wsEsc(t.every_days ?? "")}"></label></div><div class="row end"><button type="button" class="btn small" data-action="task_edit" data-task="">${this._t("cancel")}</button><button type="button" class="btn small primary" data-action="task_save">${this._t("save")}</button></div></form>`
+      : "";
+    return `<div class="task" data-key="${t.id}"><div class="grow2"><strong>${wsEsc(this._taskName(t))}</strong>${machine ? `<div class="lbl">${wsEsc(machine)}</div>` : ""}${log}</div><div class="grow"><div class="bar"><div class="${tone}" style="width:${Math.min(100, t.ratio * 100)}%"></div></div><span class="lbl small">${wsEsc(this._taskWhen(t))}</span></div><span class="pill ${tone}">${this._t(t.state === "offline" ? "state_offline" : `upkeep_${t.state}`)}</span>${this._taskButtons(t, !t.head || t.left != null)}${editor}</div>`;
+  }
+
+  _do_task_edit(el) {
+    const id = el.dataset.task || null;
+    this._ui.editTask = this._ui.editTask === id ? null : id;
+    this._render();
+  }
+
+  async _do_task_save(el) {
+    const form = el.closest("form");
+    const data = Object.fromEntries(new FormData(form));
+    const num = (v) => (v === "" || v === undefined ? null : Number(v));
+    const every = { every_hours: num(data.every_hours), every_jobs: num(data.every_jobs), every_days: num(data.every_days) };
+    if (!Object.values(every).some((n) => n > 0)) return;
+    const payload = { op: "update", task: form.dataset.task, ...every };
+    if (data.name !== undefined && data.name.trim()) payload.name = data.name.trim();
+    if (await this._task(payload)) {
+      this._ui.editTask = null;
+      this._toast(this._t("saved"));
+      this._render();
+    }
   }
 
   _reminderForm(m, ref, label, head = false) {

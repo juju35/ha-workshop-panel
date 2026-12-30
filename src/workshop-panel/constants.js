@@ -41,10 +41,10 @@ export const WS_TONE = {
 // Material colours when a spool tells none (as ha-filament-card does).
 export const WS_MATERIAL_COLORS = { PLA: "#f97316", PETG: "#3b82f6", ABS: "#6b7280", ASA: "#64748b", TPU: "#a855f7", PA: "#eab308", PC: "#94a3b8" };
 export const WS_ROLES_BY_KIND = {
-  printer: ["status", "progress", "remaining", "job_name", "nozzle", "bed", "chamber", "power", "energy", "switch", "light", "camera", "weight"],
-  resin: ["status", "progress", "remaining", "job_name", "temperature", "power", "energy", "switch", "camera", "weight"],
-  laser: ["running", "status", "progress", "remaining", "power", "energy", "switch", "camera"],
-  cnc: ["running", "status", "progress", "remaining", "power", "energy", "switch"],
+  printer: ["status", "progress", "remaining", "job_name", "nozzle", "bed", "chamber", "power", "energy", "switch", "light", "camera", "weight", "speed", "air_quality"],
+  resin: ["status", "progress", "remaining", "job_name", "temperature", "power", "energy", "switch", "camera", "weight", "speed", "air_quality"],
+  laser: ["running", "status", "progress", "remaining", "power", "energy", "switch", "camera", "air_quality"],
+  cnc: ["running", "status", "progress", "remaining", "power", "energy", "switch", "air_quality"],
   dryer: ["running", "temperature", "humidity", "remaining", "power", "switch"],
-  extractor: ["running", "power", "switch"],
+  extractor: ["running", "power", "switch", "air_quality"],
 };

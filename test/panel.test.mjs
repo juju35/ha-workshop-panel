@@ -641,3 +641,62 @@ test("printer glow gradient ids are unique per machine and deterministic", () =>
   assert.ok(idA && idB && idA !== idB);
   assert.ok(a.includes(`url(#${idA})`) && b.includes(`url(#${idB})`));
 });
+
+test("history filters, cost breakdown, job deletion confirmation and csv escaping work", () => {
+  const { Panel } = load();
+  const el = new Panel();
+  el.hass = mockHass("en");
+  el._view = mockView();
+  el._ui.period = "today";
+  el._view.stats.today = { ...el._view.stats.today, cost: 2.5, cost_material: 1.5, cost_energy: 0.4, cost_wear: 0.6 };
+  const [base] = el._view.jobs;
+  el._view.jobs = [
+    { ...base, id: "j1", machine: "m1", name: "=SUM(A1)", result: "finished", note: "First layer ok" },
+    { ...base, id: "j2", machine: "m3", name: "Bracket", result: "failed", material_unit: "ml", material_g: 50 },
+  ];
+  const full = el._historyResults().join("");
+  assert.match(full, /Material €1\.50 · Energy €0\.40 · Wear €0\.60/);
+  assert.match(full, /First layer ok/);
+  el._ui.jobResult = "failed";
+  const filtered = el._filteredJobs(el._view.jobs);
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].id, "j2");
+  const csv = el._buildCsv(el._view.jobs, { m1: "P1S", m3: "Saturn 4" });
+  assert.ok(csv.startsWith("\uFEFF"));
+  assert.ok(csv.includes(`"'=SUM(A1)"`));
+  assert.ok(csv.includes(`"ml"`));
+  const sent = [];
+  el._ws = (msg) => {
+    sent.push(msg);
+    return Promise.resolve({});
+  };
+  el._do_job_delete({ dataset: { job: "j2" } });
+  assert.equal(sent.length, 0);
+  assert.match(el._confirm.text, /Bracket · Delete/);
+  el._do_confirm();
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0], { type: "workshop/job", op: "delete", job: "j2" });
+});
+
+test("upkeep shows history log and inline edit editor for non-head tasks", () => {
+  const el = new Panel();
+  el.hass = mockHass("en");
+  el._view = mockView();
+  const initial = el._upkeepTab();
+  assert.match(initial, /class="task-log"/);
+  assert.match(initial, /History · 1/);
+  assert.match(initial, /data-action="task_edit" data-task="t1"/);
+  el._ui.editTask = "t1";
+  assert.match(el._upkeepTab(), /data-form="task_edit" data-task="t1"/);
+});
+
+test("filament shortage shows on machine card and alert banner", () => {
+  const el = new Panel();
+  el.hass = mockHass("en");
+  el._view = mockView();
+  const m = el._view.machines[0];
+  m.filament_shortage = { needed_g: 200, available_g: 80, slot: "PLA Basic" };
+  el._view.alerts.push({ kind: "shortage", machine: m.id, name: m.name, needed_g: 200, available_g: 80, slot: "PLA Basic" });
+  assert.match(el._fullCard(m), /Not enough filament: 200 g needed, 80 g left/);
+  assert.match(el._alerts(), /Not enough filament: 200 g needed, 80 g left/);
+});
