@@ -88,6 +88,7 @@ and the « no machine » text of the panel.
   compact bar with icon pills on scroll, transparent page background, light and dark; check WebKit.
 - The release adds a `.gz` next to each JavaScript file: Home Assistant serves it in the file's place. Replacing a file of an
   installed release by hand means removing its `.gz` too.
+- The release minifies the frontend with `scripts/minify.mjs` (esbuild) before the zip; sources, tests and screenshots keep the readable files.
 
 ## Translations
 - English is the source. Keep every language in sync when a user-facing string changes.
