@@ -269,18 +269,14 @@ def mark_done(task: dict[str, Any], data: dict[str, Any], now: datetime, head_ho
 # ── Statistics ──
 
 
-def period_stats(
-    jobs: list[dict[str, Any]], since: datetime, resin_machines: set[str] | None = None
-) -> dict[str, Any]:
+def period_stats(jobs: list[dict[str, Any]], since: datetime, resin_machines: set[str] | None = None) -> dict[str, Any]:
     chosen = [j for j in jobs if (dt_util.parse_datetime(j.get("end") or "") or since) >= since]
     finished = len([j for j in chosen if j.get("result") == "finished"])
     failed = len([j for j in chosen if j.get("result") == "failed"])
     ended = finished + failed  # a job stopped by the user is neither a success nor a failure
 
     def is_resin(job: dict[str, Any]) -> bool:
-        return job.get("material_unit") == "ml" or (
-            resin_machines is not None and job.get("machine") in resin_machines
-        )
+        return job.get("material_unit") == "ml" or (resin_machines is not None and job.get("machine") in resin_machines)
 
     return {
         "jobs": len(chosen),
