@@ -589,3 +589,55 @@ test("nothing an integration gives becomes markup in the headers", () => {
   for (const r of el._view.stock) r.color = bad;
   for (const tab of ["workshop", "machines", "materials", "history", "upkeep", "settings"]) assert.ok(!header(el, tab).includes("<img"), tab);
 });
+
+test("deleting a machine asks first", () => {
+  const { Panel } = load();
+  const el = new Panel();
+  el._view = mockView();
+  el.hass = mockHass("fr");
+  const sent = [];
+  el._ws = (msg) => {
+    sent.push(msg);
+    return Promise.resolve({});
+  };
+  el._do_delete_machine({ dataset: { machine: "m2" } });
+  assert.equal(sent.length, 0);
+  assert.match(el._confirm.text, /xTool P2 · Supprimer/);
+  el._do_confirm();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].type, "workshop/machine/delete");
+  assert.equal(sent[0].machine, "m2");
+  assert.equal(el._confirm, null);
+});
+
+test("history shows resin in mL/L and filament in g/kg", () => {
+  const el = new Panel();
+  el.hass = mockHass("en");
+  el._view = mockView();
+  el._ui.period = "today";
+  el._view.stats.today = { ...el._view.stats.today, material_g: 80, material_ml: 1200 };
+  const [base] = el._view.jobs;
+  el._view.jobs = [
+    { ...base, id: "j1", machine: "m1", material_g: 48 },
+    { ...base, id: "j2", machine: "m3", material_g: 120, material_unit: "ml" },
+  ];
+  const html = el._historyResults().join("");
+  assert.match(html, /80 g · 1\.2 L/);
+  assert.match(html, />48 g</);
+  assert.match(html, />120 mL</);
+});
+
+test("printer glow gradient ids are unique per machine and deterministic", () => {
+  const el = new Panel();
+  el.hass = mockHass("en");
+  el._view = mockView();
+  const m1 = el._view.machines[0];
+  const m2 = { ...m1, id: "m4", name: "P1S 2" };
+  const a = el._benchTile(m1, false);
+  const b = el._benchTile(m2, false);
+  assert.equal(a, el._benchTile(m1, false));
+  const idA = a.match(/id="(ws-glow-[^"]+)"/)?.[1];
+  const idB = b.match(/id="(ws-glow-[^"]+)"/)?.[1];
+  assert.ok(idA && idB && idA !== idB);
+  assert.ok(a.includes(`url(#${idA})`) && b.includes(`url(#${idB})`));
+});

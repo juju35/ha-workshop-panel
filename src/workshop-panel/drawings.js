@@ -93,10 +93,14 @@ export const drawingSvg = (m, attrs = "", running = false) => {
   const key = drawingKey(m);
   const d = DRAWINGS[key];
   const cls = `ws-draw${running ? " is-running" : ""}${key === "generic" ? " printer" : ""}`;
-  const defs = d.card
-    ? '<defs><radialGradient id="ws-glow" cx="50%" cy="20%" r="75%"><stop offset="0" stop-color="#fff2b8" stop-opacity=".9"/><stop offset="1" stop-color="#ffe08a" stop-opacity="0"/></radialGradient></defs>'
-    : "";
-  return `<svg class="${cls}" viewBox="${d.vb}" preserveAspectRatio="xMidYMax meet" aria-hidden="true" ${attrs}>${defs}${d.svg}</svg>`;
+  let defs = "";
+  let svg = d.svg;
+  if (d.card) {
+    const gid = `ws-glow-${String(m.id || key).replace(/[^a-zA-Z0-9_-]/g, "_")}-${attrs.length}`;
+    defs = `<defs><radialGradient id="${gid}" cx="50%" cy="20%" r="75%"><stop offset="0" stop-color="#fff2b8" stop-opacity=".9"/><stop offset="1" stop-color="#ffe08a" stop-opacity="0"/></radialGradient></defs>`;
+    svg = svg.replaceAll("url(#ws-glow)", `url(#${gid})`);
+  }
+  return `<svg class="${cls}" viewBox="${d.vb}" preserveAspectRatio="xMidYMax meet" aria-hidden="true" ${attrs}>${defs}${svg}</svg>`;
 };
 
 export const DRAWING_KEYS = Object.keys(DRAWINGS);

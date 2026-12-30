@@ -105,7 +105,7 @@ export class WorkshopCards {
     const end = wsEnd(m);
     const minutes = m.remaining_min ?? (end ? (end - Date.now()) / 60000 : 0);
     const left = end && minutes >= 1 ? ` <span class="left">· ${this._t("time_left", { t: wsDuration(minutes, this._locale) })}</span>` : "";
-    return `<div class="tile${left ? " wide" : ""}"><div class="lbl">${this._t("end")}</div><strong>${end ? wsTime(end, this._locale) : this._remaining(m)}${left}</strong></div>`;
+    return `<div class="tile${left ? " wide" : ""}"><div class="lbl">${this._t("end")}</div><strong>${end ? wsTime(end, this._locale, this._hass.config?.time_zone) : this._remaining(m)}${left}</strong></div>`;
   }
 
   _dualTools(m) {
@@ -179,7 +179,7 @@ export class WorkshopCards {
   _compactRow(m) {
     const end = wsEnd(m);
     const tone = WS_TONE[m.state] || "idle";
-    return `<button class="crow" data-action="select" data-machine="${m.id}"><span class="dot ${tone}"></span><span class="cname"><strong>${wsEsc(m.name)}</strong> <span class="lbl">${wsEsc(m.model || "")}</span></span><span class="cjob">${wsEsc(m.job || this._stateLabel(m))}</span><span class="cbar"><span class="bar"><span style="width:${m.progress || 0}%"></span></span><strong>${m.progress !== null ? `${wsNum(m.progress, this._locale)} %` : ""}</strong></span><strong class="cend">${end ? wsTime(end, this._locale) : ""}</strong>${wsIcon("M9 6l6 6-6 6", 16)}</button>`;
+    return `<button class="crow" data-action="select" data-machine="${m.id}"><span class="dot ${tone}"></span><span class="cname"><strong>${wsEsc(m.name)}</strong> <span class="lbl">${wsEsc(m.model || "")}</span></span><span class="cjob">${wsEsc(m.job || this._stateLabel(m))}</span><span class="cbar"><span class="bar"><span style="width:${m.progress || 0}%"></span></span><strong>${m.progress !== null ? `${wsNum(m.progress, this._locale)} %` : ""}</strong></span><strong class="cend">${end ? wsTime(end, this._locale, this._hass.config?.time_zone) : ""}</strong>${wsIcon("M9 6l6 6-6 6", 16)}</button>`;
   }
 
   _benchTile(m, selected) {

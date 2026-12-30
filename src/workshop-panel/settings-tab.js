@@ -121,7 +121,7 @@ export class WorkshopSettings {
     const roles = {};
     for (const input of form.elements) {
       if (!input.name || input.name === "kind" || !wsEdited(input)) continue;
-      const value = input.type === "checkbox" ? input.checked : input.type === "number" ? Number(input.value) : input.value.trim();
+      const value = input.type === "checkbox" ? input.checked : input.type === "number" ? (input.value.trim() === "" ? null : Number(input.value)) : input.value.trim();
       if (input.name.startsWith("role_")) roles[input.name.slice(5)] = value || null;
       else settings[input.name] = value;
     }
@@ -134,8 +134,17 @@ export class WorkshopSettings {
   }
 
   async _do_delete_machine(el) {
+    const { machine, confirmed } = el.dataset;
+    if (!confirmed) {
+      const found = this._view.machines.find((m) => m.id === machine);
+      if (!found) return;
+      this._confirm = { text: `${[found.name, this._t("delete")].filter(Boolean).join(" · ")} ?`, action: "delete_machine", data: { machine } };
+      this._render();
+      return;
+    }
+    this._closeDialog();
     try {
-      await this._ws({ type: "workshop/machine/delete", machine: el.dataset.machine });
+      await this._ws({ type: "workshop/machine/delete", machine });
       this._ui.editMachine = null;
       this._render();
     } catch (err) {

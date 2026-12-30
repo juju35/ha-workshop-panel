@@ -1,5 +1,5 @@
 // ── History & costs: same Home Assistant time window for every section ──
-import { wsDuration, wsEsc, wsFormatter, wsMass, wsNum } from "./format.js";
+import { wsDuration, wsEsc, wsFormatter, wsMass, wsNum, wsVolume } from "./format.js";
 
 const WS_RESULT_TONE = { finished: "info", failed: "bad", cancelled: "idle", running: "ok" };
 const WS_HISTORY_TIMEOUT = 12000;
@@ -29,11 +29,14 @@ export class WorkshopHistory {
     const from = Date.parse(v.period_starts?.[period]) || to - 86400000;
     const range = `${this._historyDate(from)} → ${this._historyDate(to)}`;
     const stat = (label, value) => `<div class="tile"><div class="lbl">${label}</div><strong class="big">${value}</strong></div>`;
+    const materialParts = [];
+    if (s.material_g || !s.material_ml) materialParts.push(wsMass(s.material_g, this._locale));
+    if (s.material_ml) materialParts.push(wsVolume(s.material_ml, this._locale));
     const stats = [
       stat(this._t("stat_jobs"), wsNum(s.jobs, this._locale)),
       stat(this._t("stat_success"), s.success_rate === null ? "—" : `${wsNum(s.success_rate, this._locale)} %`),
       stat(this._t("stat_hours"), wsDuration(s.hours * 60, this._locale)),
-      stat(this._t("stat_material"), wsMass(s.material_g, this._locale)),
+      stat(this._t("stat_material"), materialParts.join(" · ")),
       stat(this._t("stat_energy"), `${wsNum(s.energy_kwh, this._locale, 1)} kWh`),
       stat(this._t("stat_cost"), this._money(s.cost)),
     ].join("");
@@ -51,13 +54,14 @@ export class WorkshopHistory {
   _jobsTable(jobs, names = null) {
     if (!jobs.length) return `<p class="lbl">${this._t("no_jobs")}</p>`;
     const columns = ["end", "job", ...(names ? ["machine"] : []), "duration", "material", "cost", "result"];
+    const resin = new Set((this._view?.machines || []).filter((m) => m.kind === "resin").map((m) => m.id));
     const rows = jobs.map((j) => {
       const cells = {
         end: this._historyDate(Date.parse(j.end)),
         job: wsEsc(j.name || this._t("untitled")),
         machine: wsEsc(names?.[j.machine] || "—"),
         duration: wsDuration((j.duration_s || 0) / 60, this._locale),
-        material: wsMass(j.material_g, this._locale),
+        material: j.material_unit === "ml" || resin.has(j.machine) ? wsVolume(j.material_g, this._locale) : wsMass(j.material_g, this._locale),
         cost: this._money(j.cost),
         result: `<span class="pill ${WS_RESULT_TONE[j.result] || "idle"}">${this._t(`result_${j.result}`)}</span>`,
       };

@@ -112,13 +112,12 @@ function wsBadgeFollow() {
   var alerts = null;
   for (var id in hass.states) {
     if (!id.startsWith('sensor.')) continue;
-    if (hass.entities?.[id] && hass.entities[id].platform !== 'workshop') continue;
+    if (hass.entities ? hass.entities[id]?.platform !== 'workshop' : !id.startsWith('sensor.workshop_')) continue;
     var attrs = hass.states[id].attributes || {};
     if (Array.isArray(attrs.alerts)) alerts = hass.states[id];
     else if (Array.isArray(attrs.machines) && 'badge' in attrs) running = hass.states[id];
   }
-  if (!running) return;
-  if (running.attributes.badge === false) {
+  if (!running || running.attributes.badge === false) {
     wsSetBadge(0, 'run');
     return;
   }

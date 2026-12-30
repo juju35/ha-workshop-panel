@@ -34,15 +34,19 @@ export const wsDuration = (minutes, locale) => {
   return rest ? `${wsNum(h, locale)} h ${String(rest).padStart(2, "0")}` : `${wsNum(h, locale)} h`;
 };
 
-export const wsTime = (date, locale) =>
-  date ? wsFormatter("DateTimeFormat", locale, { hour: "2-digit", minute: "2-digit" }).format(date instanceof Date ? date : new Date(date)) : "—";
+export const wsTime = (date, locale, timeZone) =>
+  date ? wsFormatter("DateTimeFormat", locale, { hour: "2-digit", minute: "2-digit", ...(timeZone ? { timeZone } : {}) }).format(date instanceof Date ? date : new Date(date)) : "—";
 
-export const wsDay = (date, locale) =>
-  date ? wsFormatter("DateTimeFormat", locale, { day: "numeric", month: "short" }).format(date instanceof Date ? date : new Date(date)) : "—";
+export const wsDay = (date, locale, timeZone) =>
+  date ? wsFormatter("DateTimeFormat", locale, { day: "numeric", month: "short", ...(timeZone ? { timeZone } : {}) }).format(date instanceof Date ? date : new Date(date)) : "—";
 
 // Grams → "840 g", "2,4 kg".
 export const wsMass = (grams, locale) =>
   grams === null || grams === undefined ? "—" : grams >= 1000 ? `${wsNum(grams / 1000, locale, 1)} kg` : `${wsNum(grams, locale)} g`;
+
+// Millilitres → "120 mL", "1,2 L".
+export const wsVolume = (ml, locale) =>
+  ml === null || ml === undefined ? "—" : ml >= 1000 ? `${wsNum(ml / 1000, locale, 1)} L` : `${wsNum(ml, locale)} mL`;
 
 // The end of a job: its end-time entity, else now + the remaining minutes.
 export const wsEnd = (m) => {

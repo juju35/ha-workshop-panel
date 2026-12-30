@@ -80,16 +80,17 @@ export class WorkshopOverview {
     const names = Object.fromEntries(this._machines().map((m) => [m.id, m.name]));
     const lanes = [...new Set(jobs.map((j) => j.machine))].filter((id) => names[id]);
     if (!lanes.length) return "";
-    const start = new Date(v.now);
-    start.setHours(8, 0, 0, 0);
-    const first = Math.min(start.getTime(), ...jobs.map((j) => Date.parse(j.start)));
+    const todayStart = Date.parse(v.period_starts?.today);
+    const start = Number.isFinite(todayStart) ? todayStart + 8 * 3600000 : new Date(v.now).setHours(8, 0, 0, 0);
+    const first = Math.min(start, ...jobs.map((j) => Date.parse(j.start)));
     const from = new Date(first);
     from.setMinutes(0, 0, 0);
     const to = Math.max(from.getTime() + 14 * 3600000, Date.parse(v.now) + 2 * 3600000);
     const span = to - from.getTime();
     const pos = (t) => Math.max(0, Math.min(100, ((t - from.getTime()) / span) * 100));
+    const zone = this._hass.config?.time_zone;
     const hours = [];
-    for (let t = from.getTime(); t <= to; t += 2 * 3600000) if (pos(t) < 96) hours.push(`<span style="left:${pos(t)}%">${wsTime(new Date(t), this._locale)}</span>`);
+    for (let t = from.getTime(); t <= to; t += 2 * 3600000) if (pos(t) < 96) hours.push(`<span style="left:${pos(t)}%">${wsTime(new Date(t), this._locale, zone)}</span>`);
     const tone = { finished: "info", failed: "bad", cancelled: "idle", running: "ok" };
     const rows = lanes
       .map((id) => {

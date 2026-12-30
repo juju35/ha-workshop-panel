@@ -109,7 +109,7 @@ export class WorkshopUpkeep {
       .map((t) => ({ t, at: t.done_at }))
       .sort((a, b) => b.at.localeCompare(a.at))
       .slice(0, 6)
-      .map(({ t, at }) => `<div class="erow"><strong class="grow">${wsEsc(this._taskName(t))}</strong><span class="lbl">${wsEsc(t.machine_name)}</span><span class="lbl">${wsDay(at, this._locale)}</span></div>`)
+      .map(({ t, at }) => `<div class="erow"><strong class="grow">${wsEsc(this._taskName(t))}</strong><span class="lbl">${wsEsc(t.machine_name)}</span><span class="lbl">${wsDay(at, this._locale, this._hass.config?.time_zone)}</span></div>`)
       .join("");
     const options = machines.map((m) => `<option value="${m.id}" ${sel === m.id ? "selected" : ""}>${wsEsc(m.name)}</option>`).join("");
     const form = `<section class="card"><h2>${this._t("add_task")}</h2><form class="form" data-form="task"><label><span class="lbl small">${this._t("col_machine")}</span><select name="machine">${options}</select></label><label class="grow2"><span class="lbl small">${this._t("task_name")}</span><input name="name" required></label><label><span class="lbl small">${this._t("every_hours")}</span><input name="every_hours" type="number" min="0" step="any"></label><label><span class="lbl small">${this._t("every_jobs")}</span><input name="every_jobs" type="number" min="0" step="1"></label><label><span class="lbl small">${this._t("every_days")}</span><input name="every_days" type="number" min="0" step="1"></label><button class="btn primary" data-action="task_add" type="button">${this._t("add")}</button></form></section>`;
