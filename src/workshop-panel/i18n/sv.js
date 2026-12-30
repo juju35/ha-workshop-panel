@@ -245,4 +245,10 @@ export default {
   edit_job: "Redigera jobb",
   edit_task: "Redigera uppgift",
   search_job: "Sök ett jobb…",
+  add_job: "Lägg till ett jobb",
+  by_machine: "Per maskin",
+  duration_min: "Varaktighet (min)",
+  quiet_start: "Start tysta timmar",
+  quiet_end: "Slut tysta timmar",
+  quiet_allow_errors: "Meddela ändå vid fel och pauser",
 };

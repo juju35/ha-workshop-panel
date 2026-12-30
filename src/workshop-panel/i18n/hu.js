@@ -245,4 +245,10 @@ export default {
   edit_job: "Munka szerkesztése",
   edit_task: "Feladat szerkesztése",
   search_job: "Munka keresése…",
+  add_job: "Munka hozzáadása",
+  by_machine: "Gép szerint",
+  duration_min: "Időtartam (perc)",
+  quiet_start: "Csendes időszak kezdete",
+  quiet_end: "Csendes időszak vége",
+  quiet_allow_errors: "Hibákról és szünetekről továbbra is értesítsen",
 };

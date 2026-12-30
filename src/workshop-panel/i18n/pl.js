@@ -245,4 +245,10 @@ export default {
   edit_job: "Edytuj zadanie",
   edit_task: "Edytuj konserwację",
   search_job: "Szukaj zadania…",
+  add_job: "Dodaj zadanie",
+  by_machine: "Według maszyny",
+  duration_min: "Czas trwania (min)",
+  quiet_start: "Początek ciszy",
+  quiet_end: "Koniec ciszy",
+  quiet_allow_errors: "Powiadamiaj mimo to o błędach i pauzach",
 };

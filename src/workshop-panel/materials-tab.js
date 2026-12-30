@@ -44,12 +44,17 @@ export class WorkshopMaterials {
         (!ui.color || r.color === ui.color) &&
         (!q || `${r.name} ${r.vendor} ${r.material} ${r.place}`.toLowerCase().includes(q)),
     );
+    const lowLimit = Number(this._view.options?.low_stock_grams ?? 100);
+    const isLow = (r) => r.remaining_g !== null && r.remaining_g !== undefined && r.remaining_g > 0 && r.remaining_g < lowLimit;
     // Location and inventory source are independent: an RFID-linked spool belongs to both.
     const filters = new Map([["all", candidates]]);
     if (all.some((r) => r.loaded) || ["ams", "outside"].includes(ui.source)) {
       filters.set("ams", candidates.filter((r) => r.inAms));
       // A spool on a machine without a known slot is in neither: it may well be in the AMS.
       filters.set("outside", candidates.filter((r) => !r.inAms && !r.on_machine));
+    }
+    if (all.some(isLow) || ui.source === "low") {
+      filters.set("low", candidates.filter(isLow));
     }
     if (all.some((r) => r.remaining_g === 0) || ui.source === "empty") {
       filters.set("empty", candidates.filter((r) => r.remaining_g === 0));
@@ -63,7 +68,7 @@ export class WorkshopMaterials {
     const bambuOnly = this._machines().every((m) => !m.units.length || m.integration === "bambu_lab");
     const sources = [...filters]
       .map(([s, items]) => {
-        const key = s === "all" || s === "empty" ? s : `source_${s}`;
+        const key = s === "all" || s === "empty" ? s : s === "low" ? "kpi_low" : `source_${s}`;
         const label = s === "ams" && bambuOnly ? "AMS" : this._t(key);
         return `<button class="fpill${selected === s ? " on" : ""}" data-action="source" data-source="${wsEsc(s)}" aria-pressed="${selected === s}">${wsEsc(label)} · ${wsNum(items.length, this._locale)}</button>`;
       })

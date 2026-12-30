@@ -245,4 +245,10 @@ export default {
   edit_job: "Rediģēt darbu",
   edit_task: "Rediģēt apkopi",
   search_job: "Meklēt darbu…",
+  add_job: "Pievienot darbu",
+  by_machine: "Pēc iekārtas",
+  duration_min: "Ilgums (min)",
+  quiet_start: "Kluso stundu sākums",
+  quiet_end: "Kluso stundu beigas",
+  quiet_allow_errors: "Tomēr ziņot par kļūdām un pauzēm",
 };

@@ -245,4 +245,10 @@ export default {
   edit_job: "Измени посао",
   edit_task: "Измени задатак",
   search_job: "Претражи посао…",
+  add_job: "Додај посао",
+  by_machine: "По машини",
+  duration_min: "Трајање (min)",
+  quiet_start: "Почетак тихих сати",
+  quiet_end: "Крај тихих сати",
+  quiet_allow_errors: "Ипак обавести о грешкама и паузама",
 };

@@ -245,4 +245,10 @@ export default {
   edit_job: "Editar trabajo",
   edit_task: "Editar tarea",
   search_job: "Buscar un trabajo…",
+  add_job: "Añadir un trabajo",
+  by_machine: "Por máquina",
+  duration_min: "Duración (min)",
+  quiet_start: "Inicio de horas de silencio",
+  quiet_end: "Fin de horas de silencio",
+  quiet_allow_errors: "Notificar igualmente errores y pausas",
 };

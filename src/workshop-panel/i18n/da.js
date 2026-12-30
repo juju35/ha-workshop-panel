@@ -245,4 +245,10 @@ export default {
   edit_job: "Rediger job",
   edit_task: "Rediger opgave",
   search_job: "Søg et job…",
+  add_job: "Tilføj et job",
+  by_machine: "Efter maskine",
+  duration_min: "Varighed (min)",
+  quiet_start: "Start på stilletid",
+  quiet_end: "Slut på stilletid",
+  quiet_allow_errors: "Giv stadig besked om fejl og pauser",
 };

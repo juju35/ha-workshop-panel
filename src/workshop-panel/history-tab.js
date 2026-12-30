@@ -54,10 +54,85 @@ export class WorkshopHistory {
     const toolbar = `<div class="filters job-filters"><label class="grow2"><span class="lbl small">${this._t("search")}</span><input type="search" data-input="job_search" value="${wsEsc(this._ui.jobSearch || "")}" placeholder="${wsEsc(this._t("search_job"))}"></label><label><span class="lbl small">${this._t("col_machine")}</span><select data-change="job_machine">${machineOpts}</select></label><label><span class="lbl small">${this._t("col_result")}</span><select data-change="job_result">${resultOpts}</select></label><button type="button" class="btn small" data-action="export_csv"${filtered.length ? "" : " disabled"}>${this._t("export_csv")}</button></div>`;
     return [
       `<section class="card"><h2 aria-live="polite">${range}</h2><div class="tiles six">${stats}</div>${breakdown}</section>`,
-      `<section class="card"><h2>${this._t("jobs_table")}</h2>${toolbar}${this._jobsTable(filtered, names, { editable: true })}</section>`,
+      this._machineBreakdown(jobs, names),
+      `<section class="card"><div class="row section-head"><h2 class="grow">${this._t("jobs_table")}</h2><button type="button" class="btn small" data-action="job_add_toggle">${this._ui.addJob ? this._t("cancel") : `+ ${this._t("add_job")}`}</button></div>${this._addJobForm()}${toolbar}${this._jobsTable(filtered, names, { editable: true })}</section>`,
       this._cachedFiles(from, to),
       this._curves(from, to, period),
     ];
+  }
+
+  _resultOptions(selected) {
+    return ["finished", "failed", "cancelled"].map((r) => `<option value="${r}"${selected === r ? " selected" : ""}>${this._t(`result_${r}`)}</option>`).join("");
+  }
+
+  _machineBreakdown(jobs, names) {
+    const groups = new Map();
+    for (const j of jobs) {
+      const g = groups.get(j.machine) || { id: j.machine, jobs: 0, ok: 0, fail: 0, s: 0, cost: 0 };
+      g.jobs += 1;
+      if (j.result === "finished") g.ok += 1;
+      else if (j.result === "failed") g.fail += 1;
+      g.s += j.duration_s || 0;
+      g.cost += j.cost || 0;
+      groups.set(j.machine, g);
+    }
+    if (groups.size < 2) return "";
+    const list = [...groups.values()].sort((a, b) => b.cost - a.cost || b.s - a.s);
+    const maxCost = Math.max(...list.map((g) => g.cost), 0);
+    const maxS = Math.max(...list.map((g) => g.s), 1);
+    const cards = list.map((g) => {
+      const ended = g.ok + g.fail;
+      const rate = ended ? `${wsNum(Math.round((100 * g.ok) / ended), this._locale)} %` : "—";
+      const pct = maxCost > 0 ? (g.cost / maxCost) * 100 : (g.s / maxS) * 100;
+      const meta = [wsNum(g.jobs, this._locale), rate, wsDuration(g.s / 60, this._locale)].join(" · ");
+      return `<button type="button" class="tile mb-card${this._ui.jobMachine === g.id ? " on" : ""}" data-action="machine_filter" data-machine="${wsEsc(g.id)}"><span class="mb-top"><span>${wsEsc(names[g.id] || g.id)}</span><strong>${this._money(g.cost)}</strong></span><span class="bar"><span style="width:${Math.max(0, Math.min(100, pct)).toFixed(1)}%"></span></span><span class="lbl small">${meta}</span></button>`;
+    }).join("");
+    return `<section class="card"><h2>${this._t("by_machine")}</h2><div class="mb-grid">${cards}</div></section>`;
+  }
+
+  _do_machine_filter(el) {
+    const { machine } = el.dataset;
+    this._ui.jobMachine = this._ui.jobMachine === machine ? "all" : machine;
+    this._updateHistory(true);
+  }
+
+  _addJobForm() {
+    if (!this._ui.addJob) return "";
+    const machines = this._view.machines || [];
+    const opts = machines.map((m) => `<option value="${wsEsc(m.id)}"${this._ui.jobMachine === m.id ? " selected" : ""}>${wsEsc(m.name)}</option>`).join("");
+    return `<form class="editor" data-form="job_add"><div class="grid3"><label><span class="lbl small">${this._t("col_machine")}</span><select name="machine">${opts}</select></label><label><span class="lbl small">${this._t("col_job")}</span><input name="name" required></label><label><span class="lbl small">${this._t("col_result")}</span><select name="result">${this._resultOptions("finished")}</select></label><label><span class="lbl small">${this._t("duration_min")}</span><input name="duration_min" type="number" min="0" step="any"></label><label><span class="lbl small">${this._t("col_material")}</span><input name="material_g" type="number" min="0" step="any"></label><label><span class="lbl small">${this._t("stat_energy")} (kWh)</span><input name="energy_kwh" type="number" min="0" step="any"></label><label><span class="lbl small">${this._t("col_cost")}</span><input name="cost" type="number" min="0" step="any"></label></div><label><span class="lbl small">${this._t("note")}</span><input name="note" maxlength="200"></label><div class="row end"><button type="button" class="btn small" data-action="job_add_toggle">${this._t("cancel")}</button><button type="button" class="btn small primary" data-action="job_add">${this._t("add")}</button></div></form>`;
+  }
+
+  _do_job_add_toggle() {
+    this._ui.addJob = !this._ui.addJob;
+    this._updateHistory();
+  }
+
+  async _do_job_add(el) {
+    const fields = this._formFields(el);
+    if (!fields) return;
+    const { data } = fields;
+    const optNum = (v) => (v !== undefined && String(v).trim() !== "" ? Number(v) : null);
+    const msg = {
+      type: "workshop/job",
+      op: "add",
+      machine: data.machine,
+      name: data.name.trim(),
+      result: data.result || "finished",
+      duration_min: optNum(data.duration_min),
+      material_g: optNum(data.material_g),
+      energy_kwh: optNum(data.energy_kwh),
+      cost: optNum(data.cost),
+      note: String(data.note || "").trim(),
+    };
+    try {
+      await this._ws(msg);
+      this._ui.addJob = false;
+      this._toast(this._t("saved"));
+      this._updateHistory(true);
+    } catch (err) {
+      this._toast(err.message || String(err));
+    }
   }
 
   _filteredJobs(jobs) {
@@ -191,8 +266,7 @@ export class WorkshopHistory {
       };
       const row = `<tr>${columns.map((c) => `<td class="j-${c}">${cells[c]}</td>`).join("")}</tr>`;
       if (!editable || this._ui.editJob !== j.id) return row;
-      const results = ["finished", "failed", "cancelled"].map((r) => `<option value="${r}"${j.result === r ? " selected" : ""}>${this._t(`result_${r}`)}</option>`).join("");
-      const editor = `<tr class="edit-row"><td colspan="${columns.length}"><form class="editor inline-edit" data-form="job_edit" data-job="${wsEsc(j.id)}"><div class="grid3"><label><span class="lbl small">${this._t("col_job")}</span><input name="name" value="${wsEsc(j.name || "")}"></label><label><span class="lbl small">${this._t("col_result")}</span><select name="result">${results}</select></label><label><span class="lbl small">${this._t("col_cost")}</span><input name="cost" type="number" min="0" step="any" value="${wsEsc(j.cost ?? "")}"></label></div><label><span class="lbl small">${this._t("note")}</span><input name="note" maxlength="200" value="${wsEsc(j.note || "")}"></label><div class="row end"><button type="button" class="btn small" data-action="job_edit" data-job="">${this._t("cancel")}</button><button type="button" class="btn small primary" data-action="job_save">${this._t("save")}</button></div></form></td></tr>`;
+      const editor = `<tr class="edit-row"><td colspan="${columns.length}"><form class="editor inline-edit" data-form="job_edit" data-job="${wsEsc(j.id)}"><div class="grid3"><label><span class="lbl small">${this._t("col_job")}</span><input name="name" value="${wsEsc(j.name || "")}"></label><label><span class="lbl small">${this._t("col_result")}</span><select name="result">${this._resultOptions(j.result)}</select></label><label><span class="lbl small">${this._t("col_cost")}</span><input name="cost" type="number" min="0" step="any" value="${wsEsc(j.cost ?? "")}"></label></div><label><span class="lbl small">${this._t("note")}</span><input name="note" maxlength="200" value="${wsEsc(j.note || "")}"></label><div class="row end"><button type="button" class="btn small" data-action="job_edit" data-job="">${this._t("cancel")}</button><button type="button" class="btn small primary" data-action="job_save">${this._t("save")}</button></div></form></td></tr>`;
       return row + editor;
     });
     return `<div class="scrollx"><table class="jobs${names ? "" : " one"}"><thead><tr>${columns.map((c) => `<th class="j-${c}">${c === "actions" ? "" : this._t(`col_${c}`)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;

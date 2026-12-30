@@ -762,3 +762,38 @@ test("stacked cost bar, curve machine filter, upkeep grid and balanced settings 
   assert.equal((settings.match(/class="col"/g) || []).length, 2);
   assert.match(settings, /class="span2"><span class="lbl small">Dynamic electricity price sensor/);
 });
+
+test("machine breakdown, add job form, low stock filter and quiet hours settings", () => {
+  const el = new Panel();
+  el.hass = mockHass("en");
+  el._view = mockView();
+  const [base] = el._view.jobs;
+  el._view.jobs = [
+    { ...base, id: "j1", machine: "m1", cost: 3.2, result: "finished", duration_s: 3600 },
+    { ...base, id: "j2", machine: "m3", cost: 1.8, result: "failed", duration_s: 1800 },
+  ];
+  el._tab = "history";
+  const results = { querySelectorAll: () => [] };
+  el.shadowRoot.querySelector = (s) => (s === ".history-results" ? results : null);
+  const hist = el._historyResults().join("");
+  assert.match(hist, /class="mb-grid"/);
+  assert.equal((hist.match(/class="tile mb-card/g) || []).length, 2);
+  el._do_machine_filter({ dataset: { machine: "m3" } });
+  assert.equal(el._ui.jobMachine, "m3");
+  el._do_machine_filter({ dataset: { machine: "m3" } });
+  assert.equal(el._ui.jobMachine, "all");
+  el._do_job_add_toggle();
+  assert.match(results.innerHTML, /data-form="job_add"/);
+  el._do_job_add_toggle();
+  assert.doesNotMatch(results.innerHTML, /data-form="job_add"/);
+  const mat = el._materialsTab();
+  assert.match(mat, /data-source="low"/);
+  el._tab = "workshop";
+  el._do_kpi({ dataset: { target: "low_stock" } });
+  assert.equal(el._tab, "materials");
+  assert.equal(el._ui.source, "low");
+  const settings = el._settingsTab();
+  for (const name of ["quiet_start", "quiet_end", "quiet_allow_errors"]) {
+    assert.ok(settings.includes(`name="${name}"`), name);
+  }
+});

@@ -30,9 +30,8 @@ export class WorkshopOverview {
     } else if (target === "running") {
       this.shadowRoot.querySelector(".running-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
     } else if (target === "low_stock") {
-      const low = this.shadowRoot.querySelector(".low-stock");
-      if (low) low.scrollIntoView({ behavior: "smooth", block: "center" });
-      else this._setTab("materials");
+      this._ui.source = this._view.low_stock.length ? "low" : "all";
+      this._setTab("materials");
     }
   }
 

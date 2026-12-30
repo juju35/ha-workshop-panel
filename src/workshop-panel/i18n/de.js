@@ -245,4 +245,10 @@ export default {
   edit_job: "Auftrag bearbeiten",
   edit_task: "Aufgabe bearbeiten",
   search_job: "Auftrag suchen…",
+  add_job: "Auftrag hinzufügen",
+  by_machine: "Nach Maschine",
+  duration_min: "Dauer (Min.)",
+  quiet_start: "Ruhezeit Start",
+  quiet_end: "Ruhezeit Ende",
+  quiet_allow_errors: "Fehler und Pausen trotzdem melden",
 };

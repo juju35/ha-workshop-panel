@@ -245,4 +245,10 @@ export default {
   edit_job: "Изменить задание",
   edit_task: "Изменить задачу",
   search_job: "Поиск задания…",
+  add_job: "Добавить задание",
+  by_machine: "По станкам",
+  duration_min: "Длительность (мин)",
+  quiet_start: "Начало тихих часов",
+  quiet_end: "Конец тихих часов",
+  quiet_allow_errors: "Всё равно уведомлять об ошибках и паузах",
 };

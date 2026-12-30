@@ -245,4 +245,10 @@ export default {
   edit_job: "Uredi opravilo",
   edit_task: "Uredi vzdrževanje",
   search_job: "Išči opravilo…",
+  add_job: "Dodaj opravilo",
+  by_machine: "Po stroju",
+  duration_min: "Trajanje (min)",
+  quiet_start: "Začetek tihih ur",
+  quiet_end: "Konec tihih ur",
+  quiet_allow_errors: "Vseeno obvesti o napakah in premorih",
 };

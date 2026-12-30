@@ -68,7 +68,7 @@ export class WorkshopPanel extends HTMLElement {
     this._error = null;
     this._tab = new URLSearchParams(location.search).get("tab") || "workshop";
     if (!WS_TABS.some((t) => t.id === this._tab)) this._tab = "workshop";
-    this._ui = { kind: "all", selected: null, source: "all", material: "", color: "", search: "", period: "today", upkeepMachine: "all", jobMachine: "all", jobResult: "all", jobSearch: "", editJob: null, editTask: null, curveMachine: "all" };
+    this._ui = { kind: "all", selected: null, source: "all", material: "", color: "", search: "", period: "today", upkeepMachine: "all", jobMachine: "all", jobResult: "all", jobSearch: "", editJob: null, editTask: null, addJob: false, curveMachine: "all" };
     this._folded = false;
     this._confirm = null;
     this.shadowRoot.addEventListener("click", (e) => this._onClick(e));
@@ -194,7 +194,7 @@ export class WorkshopPanel extends HTMLElement {
 
   _render(fromData = false) {
     // The settings editor and inline editors can hold unsaved input. Leave them alone while editing.
-    if (fromData && (this._tab === "settings" || this._ui.editJob || this._ui.editTask) && this._typing()) {
+    if (fromData && (this._tab === "settings" || this._ui.editJob || this._ui.editTask || this._ui.addJob) && this._typing()) {
       this._renderTop();
       return;
     }

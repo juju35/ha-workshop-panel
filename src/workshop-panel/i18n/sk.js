@@ -245,4 +245,10 @@ export default {
   edit_job: "Upraviť úlohu",
   edit_task: "Upraviť údržbu",
   search_job: "Hľadať úlohu…",
+  add_job: "Pridať úlohu",
+  by_machine: "Podľa stroja",
+  duration_min: "Trvanie (min)",
+  quiet_start: "Začiatok tichých hodín",
+  quiet_end: "Koniec tichých hodín",
+  quiet_allow_errors: "Aj tak upozorniť na chyby a pauzy",
 };

@@ -43,7 +43,7 @@ export class WorkshopSettings {
         </div>
         <div class="col">
           <section class="card"><h2>${this._t("costs_section")}</h2><form data-form="costs" class="grid2">${priceSensors}${field("electricity_price", this._t("electricity_price"))}${field("filament_price", this._t("filament_price"))}${field("resin_price", this._t("resin_price"))}${field("wear_price", this._t("wear_price"))}<label class="span2"><span class="lbl small">${this._t("electricity_price_entity")}</span><input name="electricity_price_entity" list="ws-dl-price" value="${wsEsc(o.electricity_price_entity || "")}" placeholder="sensor.…"></label></form><p class="lbl">${this._t("costs_help")}</p>${save("costs")}</section>
-          <section class="card"><h2>${this._t("notify_section")}</h2><form data-form="notify"><label><span class="lbl small">${this._t("notify_service")}</span><select name="notify">${notify}</select></label><span class="lbl small">${this._t("notify_service_help")}</span>${toggle("notify_end", this._t("notify_end"))}${toggle("notify_error", this._t("notify_error"))}${toggle("notify_low_stock", this._t("notify_low_stock"))}${toggle("notify_upkeep", this._t("notify_upkeep"))}${field("low_stock_grams", this._t("low_stock_grams"), "number", "1")}${save("notify")}</form></section>
+          <section class="card"><h2>${this._t("notify_section")}</h2><form data-form="notify"><label><span class="lbl small">${this._t("notify_service")}</span><select name="notify">${notify}</select></label><span class="lbl small">${this._t("notify_service_help")}</span>${toggle("notify_end", this._t("notify_end"))}${toggle("notify_error", this._t("notify_error"))}${toggle("notify_low_stock", this._t("notify_low_stock"))}${toggle("notify_upkeep", this._t("notify_upkeep"))}${field("low_stock_grams", this._t("low_stock_grams"), "number", "1")}<div class="grid2"><label><span class="lbl small">${this._t("quiet_start")}</span><input type="time" name="quiet_start" value="${wsEsc(o.quiet_start || "")}"></label><label><span class="lbl small">${this._t("quiet_end")}</span><input type="time" name="quiet_end" value="${wsEsc(o.quiet_end || "")}"></label></div>${toggle("quiet_allow_errors", this._t("quiet_allow_errors"))}${save("notify")}</form></section>
         </div>
       </div>`;
   }
@@ -170,7 +170,7 @@ export class WorkshopSettings {
     const out = {};
     for (const input of form.querySelectorAll("input, select")) {
       if (!input.name || input.name.startsWith("source_")) continue;
-      out[input.name] = input.type === "checkbox" ? input.checked : input.type === "number" ? Number(input.value) : input.value;
+      out[input.name] = input.type === "checkbox" ? input.checked : input.type === "number" ? Number(input.value) : input.type === "time" ? input.value.slice(0, 5) : input.value;
     }
     if (el.dataset.form === "sources") out.sources = [...form.querySelectorAll('input[name^="source_"]:checked')].map((i) => i.name.slice(7));
     try {

@@ -245,4 +245,10 @@ export default {
   edit_job: "Taak bewerken",
   edit_task: "Onderhoud bewerken",
   search_job: "Zoek een taak…",
+  add_job: "Taak toevoegen",
+  by_machine: "Per machine",
+  duration_min: "Duur (min)",
+  quiet_start: "Start stille uren",
+  quiet_end: "Einde stille uren",
+  quiet_allow_errors: "Fouten en pauzes toch melden",
 };

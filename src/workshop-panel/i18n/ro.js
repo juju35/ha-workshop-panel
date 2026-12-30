@@ -245,4 +245,10 @@ export default {
   edit_job: "Editează lucrarea",
   edit_task: "Editează sarcina",
   search_job: "Caută o lucrare…",
+  add_job: "Adaugă o lucrare",
+  by_machine: "După mașină",
+  duration_min: "Durată (min)",
+  quiet_start: "Început ore liniștite",
+  quiet_end: "Sfârșit ore liniștite",
+  quiet_allow_errors: "Notifică totuși erorile și pauzele",
 };
