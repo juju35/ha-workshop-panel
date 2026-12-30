@@ -13,7 +13,8 @@ from . import const as k
 
 def job_cost(job: dict[str, Any], options: dict[str, Any], kind: str, kg_price: float | None = None) -> float:
     """Material + energy + wear of a job, in the currency of Home Assistant."""
-    hours = (job.get("duration_s") or 0) / 3600
+    active_s = max(0, (job.get("duration_s") or 0) - (job.get("paused_s") or 0))
+    hours = active_s / 3600
     material = 0.0
     if job.get("material_g") is not None:
         if kind == k.KIND_RESIN:  # millilitres
@@ -85,6 +86,8 @@ class Tracker:
             gap = 0.0 if prev is None else min(max(0.0, (now - prev).total_seconds()), k.MAX_GAP_S)
             if state == k.STATE_RUNNING:
                 self.data["hours"][mid] = self.data["hours"].get(mid, 0) + gap
+            elif job is not None and state == k.STATE_PAUSED and last["state"] == k.STATE_PAUSED:
+                job["paused_s"] = job.get("paused_s", 0.0) + gap
             if job is not None and machine.get("power_w") is not None and energy_kwh is None:
                 job["energy_kwh"] = (job.get("energy_kwh") or 0) + machine["power_w"] * gap / 3_600_000
         if active and job is None:
@@ -137,6 +140,10 @@ class Tracker:
         start = dt_util.parse_datetime(job["start"]) or end
         job["end"] = end.isoformat()
         job["duration_s"] = round((end - start).total_seconds())
+        if job.get("paused_s"):
+            job["paused_s"] = round(job["paused_s"])
+        else:
+            job.pop("paused_s", None)
         old_code = job.pop("old_code", False)
         job["result"] = (
             "cancelled"
@@ -156,6 +163,8 @@ class Tracker:
             job["material_g"] = planned
         if weight is not None and job.get("material_g") is None:
             job["material_g"] = weight
+        if machine.get("kind") == k.KIND_RESIN and job.get("material_g") is not None:
+            job["material_unit"] = "ml"
         if job["duration_s"] < 60:  # a blip of the status, not a job
             return None
         self.data["job_counts"][mid] = self.data["job_counts"].get(mid, 0) + 1
@@ -260,18 +269,27 @@ def mark_done(task: dict[str, Any], data: dict[str, Any], now: datetime, head_ho
 # ── Statistics ──
 
 
-def period_stats(jobs: list[dict[str, Any]], since: datetime) -> dict[str, Any]:
+def period_stats(
+    jobs: list[dict[str, Any]], since: datetime, resin_machines: set[str] | None = None
+) -> dict[str, Any]:
     chosen = [j for j in jobs if (dt_util.parse_datetime(j.get("end") or "") or since) >= since]
     finished = len([j for j in chosen if j.get("result") == "finished"])
     failed = len([j for j in chosen if j.get("result") == "failed"])
     ended = finished + failed  # a job stopped by the user is neither a success nor a failure
+
+    def is_resin(job: dict[str, Any]) -> bool:
+        return job.get("material_unit") == "ml" or (
+            resin_machines is not None and job.get("machine") in resin_machines
+        )
+
     return {
         "jobs": len(chosen),
         "finished": finished,
         "failed": failed,
         "success_rate": round(100 * finished / ended) if ended else None,
         "hours": round(sum(j.get("duration_s") or 0 for j in chosen) / 3600, 2),
-        "material_g": round(sum(j.get("material_g") or 0 for j in chosen), 1),
+        "material_g": round(sum(j.get("material_g") or 0 for j in chosen if not is_resin(j)), 1),
+        "material_ml": round(sum(j.get("material_g") or 0 for j in chosen if is_resin(j)), 1),
         "energy_kwh": round(sum(j.get("energy_kwh") or 0 for j in chosen), 3),
         "cost": round(sum(j.get("cost") or 0 for j in chosen), 2),
     }

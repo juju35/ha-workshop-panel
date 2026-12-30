@@ -420,3 +420,14 @@ def test_preset_colors(filament: str, preset: str | None, fits: bool) -> None:
 def test_base_material() -> None:
     names = ("PLA Basic", "PETG-CF", "PA6-CF", "Nylon", None)
     assert [_base_material(m) for m in names] == ["PLA", "PETG", "PA", "PA", ""]
+
+
+@pytest.mark.parametrize(("integration", "name"), [("ha_creality_ws", "K2 Plus"), ("anycubic_cloud", "Kobra 3")])
+async def test_spooltracker_links_other_multi_material_brands(
+    hass: HomeAssistant, integration: str, name: str
+) -> None:
+    _spooltracker(hass, [{**GREEN, "loaded_on_printer_name": name}])
+    slot = _slot("PLA", "#00AE42")
+    view = {**_printer(name, slot), "integration": integration}
+    link_spooltracker([view], stock(hass, ["spooltracker"]))
+    assert slot["stock_index"] == 0 and slot["grams"] == 396

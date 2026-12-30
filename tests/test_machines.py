@@ -272,3 +272,49 @@ def test_state_words_of_the_new_integrations() -> None:
         ("not_printing", k.STATE_IDLE),
     ):
         assert normalise(text) == state, text
+
+
+async def test_disabled_entity_is_ignored_on_other_integrations(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(domain="elegoo_printer")
+    entry.add_to_hass(hass)
+    dev = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={("elegoo_printer", "cc2")}, name="CC2", model="Centauri Carbon"
+    )
+    reg = er.async_get(hass)
+    reg.async_get_or_create(
+        "sensor",
+        "elegoo_printer",
+        "cc2_print_status",
+        suggested_object_id="cc2_print_status",
+        device_id=dev.id,
+        disabled_by=er.RegistryEntryDisabler.USER,
+    )
+    reg.async_get_or_create(
+        "sensor",
+        "elegoo_printer",
+        "cc2_current_status",
+        suggested_object_id="cc2_current_status",
+        device_id=dev.id,
+    )
+    (machine,) = all_machines(hass, {})
+    assert machine.entities["status"] == "sensor.cc2_current_status"
+
+
+async def test_off_switch_and_unavailable_status_override_stale_state(hass: HomeAssistant) -> None:
+    m = manual_machine(
+        "manual_off",
+        {
+            "name": "P1S",
+            "kind": k.KIND_PRINTER,
+            "entities": {"status": "sensor.s", "error": "binary_sensor.e", "switch": "switch.p"},
+        },
+    )
+    hass.states.async_set("switch.p", "off")
+    hass.states.async_set("sensor.s", "idle")
+    hass.states.async_set("binary_sensor.e", "on")
+    assert machine_state(hass, m) == k.STATE_OFFLINE
+    hass.states.async_set("switch.p", "on")
+    hass.states.async_set("sensor.s", "unavailable")
+    assert machine_state(hass, m) == k.STATE_OFFLINE
+    hass.states.async_set("sensor.s", "idle")
+    assert machine_state(hass, m) == k.STATE_ERROR

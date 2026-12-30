@@ -16,6 +16,16 @@ from . import const as k
 ACTIONS = ("pause", "resume", "stop", "light", "power_on", "power_off")
 # Bounded: "inf" and "nan" are numbers for Python, but cannot be saved.
 NUMBER = vol.All(vol.Coerce(float), vol.Range(min=0, max=1e9))
+OPTIONAL_NUMBER = vol.Any(None, NUMBER)
+
+
+def _strict_int(value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise vol.Invalid("expected integer")
+    return value
+
+
+OPTIONAL_INT = vol.Any(None, vol.All(_strict_int, vol.Range(min=0, max=1_000_000)))
 SETTINGS = {
     vol.Optional(k.CONF_ELECTRICITY_PRICE): NUMBER,
     vol.Optional(k.CONF_FILAMENT_PRICE): NUMBER,
@@ -44,11 +54,10 @@ MACHINE = {
     vol.Optional("drawing"): str,
     vol.Optional(k.CONF_HIDDEN): bool,
     vol.Optional("entities"): {vol.In(k.ROLES): vol.Any(str, None)},
-    vol.Optional("power_threshold"): NUMBER,
+    vol.Optional("power_threshold"): OPTIONAL_NUMBER,
     vol.Optional(k.CONF_AUTO_OFF): bool,
     vol.Optional("needs_extraction"): bool,
 }
-OPTIONAL_NUMBER = vol.Any(None, NUMBER)
 
 
 def _entry(hass: HomeAssistant) -> ConfigEntry | None:
@@ -162,12 +171,16 @@ def ws_machine(hass: HomeAssistant, connection: websocket_api.ActiveConnection, 
 
 @websocket_api.require_admin
 @websocket_api.websocket_command({vol.Required("type"): f"{k.DOMAIN}/machine/delete", vol.Required("machine"): str})
-@callback
-def ws_machine_delete(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+@websocket_api.async_response
+async def ws_machine_delete(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
     """Forget a machine added by hand, or the changes made to a found one."""
     if (entry := _entry(hass)) is None:
         _not_loaded(connection, msg)
         return
+    if msg["machine"].startswith("manual_") and (manager := _manager(hass)) is not None:
+        await manager.async_forget_machine(msg["machine"])
     machines = {key: value for key, value in entry.options.get(k.CONF_MACHINES, {}).items() if key != msg["machine"]}
     _save(hass, entry, {**entry.options, k.CONF_MACHINES: machines})
     connection.send_result(msg["id"])
@@ -183,8 +196,8 @@ def ws_machine_delete(hass: HomeAssistant, connection: websocket_api.ActiveConne
         vol.Optional("machine"): str,
         vol.Optional("name"): str,
         vol.Optional("every_hours"): OPTIONAL_NUMBER,
-        vol.Optional("every_jobs"): OPTIONAL_NUMBER,
-        vol.Optional("every_days"): OPTIONAL_NUMBER,
+        vol.Optional("every_jobs"): OPTIONAL_INT,
+        vol.Optional("every_days"): OPTIONAL_INT,
     }
 )
 @websocket_api.async_response

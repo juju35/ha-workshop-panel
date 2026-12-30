@@ -129,6 +129,8 @@ def loaded_units(hass: HomeAssistant, machine: Machine) -> list[dict[str, Any]]:
         sensors: dict[str, str] = {}
         drying: dict[str, Any] = {}
         for entry in sorted(er.async_entries_for_device(ent_reg, device_id), key=lambda e: e.entity_id):
+            if entry.disabled_by:
+                continue
             state = hass.states.get(entry.entity_id)
             if state is None:
                 continue
@@ -431,7 +433,7 @@ def link_spooltracker(views: list[dict[str, Any]], rows: list[dict[str, Any]]) -
     another spool: without a clear one, the spool keeps its own card.
     """
     loaded = [(i, r) for i, r in enumerate(rows) if r["source"] == "spooltracker" and r["on_machine"]]
-    printers = [v for v in views if v["integration"] == "bambu_lab"]
+    printers = [v for v in views if v.get("units")]
     alone = len(printers) == 1 and len({r["location"] for _, r in loaded}) == 1
     for index, row in loaded:
         view = printers[0] if alone else _printer_view(row["location"], printers)

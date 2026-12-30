@@ -40,7 +40,9 @@ async def async_register_panel(hass: HomeAssistant) -> None:
         await hass.http.async_register_static_paths([StaticPathConfig(STATIC_URL, str(FRONTEND_DIR), True)])
         data["static_registered"] = True
     if not data.get("badge_registered"):
-        frontend.add_extra_js_url(hass, f"{STATIC_URL}/{BADGE_MODULE}?v={version}")
+        badge_url = f"{STATIC_URL}/{BADGE_MODULE}?v={version}"
+        frontend.add_extra_js_url(hass, badge_url)
+        data["badge_url"] = badge_url
         data["badge_registered"] = True
     if PANEL_URL in hass.data.get(frontend.DATA_PANELS, {}):
         return
@@ -69,3 +71,8 @@ def async_remove_panel(hass: HomeAssistant) -> None:
 
     if PANEL_URL in hass.data.get(frontend.DATA_PANELS, {}):
         frontend.async_remove_panel(hass, PANEL_URL)
+    data = hass.data.get(DOMAIN, {})
+    badge_url = data.pop("badge_url", None)
+    if badge_url and hasattr(frontend, "remove_extra_js_url"):
+        frontend.remove_extra_js_url(hass, badge_url)
+        data["badge_registered"] = False

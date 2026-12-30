@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, timedelta
 from math import isfinite
@@ -72,6 +73,7 @@ class WorkshopManager:
         self._rediscover = True
         self._paused_here: dict[str, datetime] = {}  # paused from the panel: not worth a notification
         self._save_due: float | None = None
+        self._refresh_lock = asyncio.Lock()
         self._debounce = Debouncer(hass, _LOGGER, cooldown=1, immediate=False, function=self.async_refresh)
 
     @property
@@ -133,13 +135,23 @@ class WorkshopManager:
         self._rediscover = True
 
     def _track(self) -> None:
-        ids = {eid for m in self.machines for role, eid in m.entities.items() if role not in ("camera", "cover")}
+        ent_reg = er.async_get(self.hass)
+        ids = {eid for m in self.machines for role, eid in m.entities.items() if role != "camera"}
         ids.update(eid for m in self.machines for eid in m.equipment.values())
+        for m in self.machines:
+            for sub_id in m.sub_devices:
+                for entry in er.async_entries_for_device(ent_reg, sub_id):
+                    if not entry.disabled_by and entry.domain in ("sensor", "binary_sensor"):
+                        ids.add(entry.entity_id)
         if self._tracked:
             self._tracked()
         self._tracked = async_track_state_change_event(self.hass, sorted(ids), self._state_changed) if ids else None
 
     async def async_refresh(self) -> None:
+        async with self._refresh_lock:
+            await self._async_refresh()
+
+    async def _async_refresh(self) -> None:
         assert self.tracker is not None
         options = self.options
         now = dt_util.utcnow()
@@ -208,6 +220,7 @@ class WorkshopManager:
     ) -> dict[str, Any]:
         jobs = self.data["jobs"]
         shown = [v for v in views if not v["hidden"]]
+        shown_ids = {v["id"] for v in shown}
         names = {v["id"]: v["name"] for v in views}
         heads = {(v["id"], h["ref"]): h for v in views for h in v.get("heads", []) if h["ref"]}
         tasks = []
@@ -240,7 +253,7 @@ class WorkshopManager:
                 "text": t["name"],
             }
             for t in tasks
-            if t["state"] == "overdue"
+            if t["state"] == "overdue" and t["machine"] in shown_ids
         ]
         today = start_of_day(now)
         starts = {
@@ -259,6 +272,7 @@ class WorkshopManager:
             sent = before  # the same list as long as nothing changed in it: websocket.py does not send it again
         timeline = [j for j in jobs if (dt_util.parse_datetime(j.get("end") or "") or now) >= today]
         timeline += [{**j, "end": None, "result": "running"} for j in self.data["open"].values()]
+        resin_machines = {v["id"] for v in views if v["kind"] == k.KIND_RESIN}
         return {
             "version": k.VERSION,
             "now": now.isoformat(),
@@ -271,7 +285,7 @@ class WorkshopManager:
             "jobs": sent,
             "timeline": timeline,
             "period_starts": {key: start.isoformat() for key, start in starts.items()},
-            "stats": {key: period_stats(recent, start) for key, start in starts.items()},
+            "stats": {key: period_stats(recent, start, resin_machines) for key, start in starts.items()},
             "tasks": sorted(tasks, key=lambda t: -t["ratio"]),
             "alerts": alerts,
             "running": len([v for v in shown if v["state"] in k.ACTIVE_STATES]),
@@ -502,6 +516,20 @@ class WorkshopManager:
                 task.update(changes)
         await self._save_now()
         await self.async_refresh()
+
+    async def async_forget_machine(self, machine_id: str) -> None:
+        """Drop stored state for a deleted manual machine while keeping its past jobs."""
+        self.data["tasks"] = [t for t in self.data.get("tasks", []) if t.get("machine") != machine_id]
+        for key in ("open", "hours", "job_counts", "last"):
+            self.data.get(key, {}).pop(machine_id, None)
+        seeded = self.data.get("seeded")
+        if isinstance(seeded, list) and machine_id in seeded:
+            seeded.remove(machine_id)
+        self.auto.get("ended", {}).pop(machine_id, None)
+        extractors_on = self.auto.get("extractors_on")
+        if isinstance(extractors_on, list) and machine_id in extractors_on:
+            extractors_on.remove(machine_id)
+        await self._save_now()
 
     def diagnostics(self) -> dict[str, Any]:
         return {

@@ -192,3 +192,29 @@ def test_a_code_left_by_the_job_before_does_not_cancel_the_next_one() -> None:
     _every_30s(tracker, _view("running", cancelled=False), NOW + timedelta(hours=1, minutes=2), 10)
     job = tracker.update(_view("failed", cancelled=False), None, None, NOW + timedelta(hours=1, minutes=12))
     assert job is not None and job["result"] == "failed"
+
+
+def test_paused_time_is_excluded_from_wear_cost() -> None:
+    data: dict = {}
+    tracker = Tracker(data)
+    _every_30s(tracker, _view("running"), NOW, 30)
+    _every_30s(tracker, _view("paused"), NOW + timedelta(minutes=30), 60)
+    job = tracker.update(_view("finished"), None, None, NOW + timedelta(minutes=90))
+    assert job is not None and job["duration_s"] == 90 * 60 and job["paused_s"] == 60 * 60
+    assert round(job_cost(job, OPTIONS, k.KIND_PRINTER), 2) == round(0.5 * OPTIONS[k.CONF_WEAR_PRICE], 2)
+
+
+def test_resin_and_filament_materials_are_kept_apart() -> None:
+    data: dict = {}
+    tracker = Tracker(data)
+    resin = _view("running", id="s4", kind=k.KIND_RESIN)
+    tracker.update(resin, None, 120.0, NOW)
+    job = tracker.update({**resin, "state": "finished"}, None, 120.0, NOW + timedelta(minutes=10))
+    assert job is not None and job["material_unit"] == "ml"
+    jobs = [
+        job,
+        {"machine": "p1s", "end": NOW.isoformat(), "result": "finished", "material_g": 45.5},
+        {"machine": "legacy_resin", "end": NOW.isoformat(), "result": "finished", "material_g": 80.0},
+    ]
+    stats = period_stats(jobs, NOW - timedelta(minutes=1), resin_machines={"legacy_resin"})
+    assert stats["material_g"] == 45.5 and stats["material_ml"] == 200.0

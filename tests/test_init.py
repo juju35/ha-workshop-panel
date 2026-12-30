@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
@@ -155,3 +157,60 @@ async def test_saved_sources_keep_spooltracker(
     assert await hass.config_entries.async_setup(entry.entry_id)
     assert entry.minor_version == 2
     assert entry.options.get(CONF_SOURCES) == migrated
+
+
+async def test_hidden_and_deleted_machine_leave_no_ghost_alerts(hass: HomeAssistant, hass_ws_client) -> None:
+    entry = await _setup(hass)
+    manager = entry.runtime_data
+    client = await hass_ws_client(hass)
+    await client.send_json(
+        {
+            "id": 1,
+            "type": f"{DOMAIN}/machine",
+            "settings": {"name": "Extra", "kind": "printer", "entities": {"status": "sensor.extra_status"}},
+        }
+    )
+    manual_id = (await _result(client, 1))["result"]["machine"]
+    await hass.async_block_till_done()
+    await manager.async_task("add", {"machine": manual_id, "name": "Oil", "every_days": 1})
+    manager.data["tasks"][-1]["done_at"] = (dt_util.utcnow() - timedelta(days=5)).isoformat()
+    await manager.async_refresh()
+    assert any(a["machine"] == manual_id for a in manager.view["alerts"])
+    assert hass.states.get("sensor.workshop_alerts").state == "1"
+
+    await client.send_json({"id": 2, "type": f"{DOMAIN}/machine", "machine": manual_id, "settings": {"hidden": True}})
+    assert (await _result(client, 2))["success"]
+    await hass.async_block_till_done()
+    assert not any(a["machine"] == manual_id for a in manager.view["alerts"])
+    assert hass.states.get("sensor.workshop_alerts").state == "0"
+
+    manager.data["hours"][manual_id] = 3600
+    manager.data["job_counts"][manual_id] = 2
+    await client.send_json({"id": 3, "type": f"{DOMAIN}/machine/delete", "machine": manual_id})
+    assert (await _result(client, 3))["success"]
+    await hass.async_block_till_done()
+    assert not any(t["machine"] == manual_id for t in manager.data["tasks"])
+    assert manual_id not in manager.data["hours"]
+    assert manual_id not in manager.data["job_counts"]
+    assert manual_id not in manager.data["seeded"]
+
+
+async def test_task_int_validation_and_null_power_threshold(hass: HomeAssistant, hass_ws_client) -> None:
+    await _setup(hass)
+    client = await hass_ws_client(hass)
+    await client.send_json(
+        {"id": 1, "type": f"{DOMAIN}/task", "op": "add", "machine": "x", "name": "Oil", "every_days": 1.5}
+    )
+    assert not (await _result(client, 1))["success"]
+    await client.send_json(
+        {"id": 2, "type": f"{DOMAIN}/task", "op": "add", "machine": "x", "name": "Nozzle", "every_jobs": 2.5}
+    )
+    assert not (await _result(client, 2))["success"]
+    await client.send_json(
+        {
+            "id": 3,
+            "type": f"{DOMAIN}/machine",
+            "settings": {"name": "Laser", "kind": "laser", "power_threshold": None},
+        }
+    )
+    assert (await _result(client, 3))["success"]
