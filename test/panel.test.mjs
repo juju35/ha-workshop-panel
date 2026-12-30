@@ -760,5 +760,5 @@ test("stacked cost bar, curve machine filter, upkeep grid and balanced settings 
   assert.match(upkeep, /class="form task-add-form"/);
   const settings = el._settingsTab();
   assert.equal((settings.match(/class="col"/g) || []).length, 2);
-  assert.match(settings, /class="span2"><span class="lbl small">Electricity price sensor/);
+  assert.match(settings, /class="span2"><span class="lbl small">Dynamic electricity price sensor/);
 });
