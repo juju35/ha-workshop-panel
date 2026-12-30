@@ -558,7 +558,13 @@ VIEW = {
         "month": "2026-12-01T00:00:00+00:00",
     },
     "stats": {
-        "today": stats(4, 3, 1, 5.7, 79, 1.22, 6.66, resin=18),
+        "today": {
+            **stats(4, 3, 1, 5.7, 79, 1.22, 6.66, resin=18),
+            "failed_cost": 0.76,
+            "prev_cost": 5.9,
+            "prev_hours": 6.3,
+            "prev_success_rate": 75,
+        },
         "week": stats(19, 17, 2, 41, 640, 8.4, 31.2),
         "days30": stats(64, 60, 4, 126, 2400, 19.1, 52.7),
         "month": stats(38, 36, 2, 88, 1520, 12.6, 41.9),
@@ -573,6 +579,9 @@ VIEW = {
             **SHORTAGE,
         },
         {"kind": "task", "machine": "m5", "name": "xTool P2", "task": "t1", "key": "clean_lens", "text": None},
+    ],
+    "auto_status": [
+        {"kind": "dryer", "machine": "m7", "name": "Dryer", "minutes": 130, "humidity": 15},
     ],
     "running": 6,
 }
