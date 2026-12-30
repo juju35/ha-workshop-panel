@@ -233,6 +233,7 @@ export default {
   note: "Nota",
   export_csv: "Exportar CSV",
   cost_breakdown: "Material {material} · Energia {energy} · Desgaste {wear}",
+  cost_other: "Outros {other}",
   electricity_price_entity: "Sensor de preço elétrico dinâmico (opcional)",
   notify_upkeep: "Tarefas de manutenção em atraso",
   air_quality_threshold: "Ligar extratores acima da qualidade do ar (0 = desligado)",

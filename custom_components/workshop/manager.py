@@ -22,6 +22,7 @@ from homeassistant.util import dt as dt_util
 from . import const as k
 from .history import (
     Tracker,
+    correct_cost,
     expected_cost,
     has_interval,
     job_cost_parts,
@@ -99,7 +100,6 @@ class WorkshopManager:
         self._tracked: CALLBACK_TYPE | None = None
         self._rediscover = True
         self._paused_here: dict[str, datetime] = {}  # paused from the panel: not worth a notification
-        self._upkeep_fired: set[str] = set()
         self._save_due: float | None = None
         self._refresh_lock = asyncio.Lock()
         self._debounce = Debouncer(hass, _LOGGER, cooldown=1, immediate=False, function=self.async_refresh)
@@ -251,8 +251,7 @@ class WorkshopManager:
             shortage = self._filament_shortage(job, view, weight_state)
             view["filament_shortage"] = shortage
             if job and shortage and not job.get("shortage_told"):
-                job["shortage_told"] = True
-                changed = True
+                told = True
                 if options[k.CONF_NOTIFY_LOW_STOCK] or options[k.CONF_NOTIFY_ERROR]:
                     title, message = notify_text(
                         self.hass.config.language,
@@ -262,7 +261,10 @@ class WorkshopManager:
                         needed=shortage["needed_g"],
                         available=shortage["available_g"],
                     )
-                    await self._notify(title, message, self._picture(machine), critical=True)
+                    told = await self._notify(title, message, self._picture(machine), critical=True)
+                if told:
+                    job["shortage_told"] = True
+                    changed = True
             view["job_started"] = job["start"] if job else None
             so_far = job and {
                 **job,
@@ -444,14 +446,15 @@ class WorkshopManager:
 
     async def _notify(
         self, title: str, message: str, data: dict[str, Any] | None = None, *, critical: bool = False
-    ) -> None:
+    ) -> bool:
+        """Send a notification; False when the quiet hours hold it back."""
         target = str(self.options[k.CONF_NOTIFY] or "").strip()
         if not target:
-            return
+            return True
         if in_quiet_hours(self.options, dt_util.utcnow()) and not (
             critical and self.options[k.CONF_QUIET_ALLOW_ERRORS]
         ):
-            return
+            return False
         domain, _, service = target.partition(".")
         if not service:
             domain, service = "notify", domain
@@ -464,6 +467,7 @@ class WorkshopManager:
             )
         except Exception:  # noqa: BLE001
             _LOGGER.exception("Could not send the notification with %s", target)
+        return True
 
     async def _notify_job(self, machine: Machine, job: dict[str, Any]) -> None:
         options = self.options
@@ -545,11 +549,11 @@ class WorkshopManager:
             last = dt_util.parse_datetime(sent.get(key) or "")
             if last is not None and now - last < LOW_STOCK_REPEAT:
                 continue
-            sent[key] = now.isoformat()
             title, message = notify_text(
                 self.hass.config.language, "low_stock", name=row["name"], grams=round(row["remaining_g"])
             )
-            await self._notify(title, message)
+            if await self._notify(title, message):  # held back by the quiet hours: told once they end
+                sent[key] = now.isoformat()
             self._save_soon()
 
     # ── Actions from the panel ──
@@ -634,11 +638,17 @@ class WorkshopManager:
     def _filament_shortage(
         job: dict[str, Any] | None, view: dict[str, Any], weight_state: Any
     ) -> dict[str, Any] | None:
-        if not job or view["state"] not in k.ACTIVE_STATES or view["kind"] != k.KIND_PRINTER:
+        """The spool that lacks the most for what is left to print, None when they all have enough."""
+        # While it prepares, the weights may still be the previous job's.
+        if not job or view["state"] not in k.ACTIVE_STATES or view["state"] == k.STATE_PREPARING:
+            return None
+        if view["kind"] != k.KIND_PRINTER:
             return None
         planned = job.get("planned_g")
         if not planned or planned <= 0:
             return None
+        # What the spools hold goes down as the job prints: compare it with what is left to print, not the whole job.
+        to_print = 1 - min(100.0, max(0.0, view.get("progress") or 0)) / 100
         weights = weight_state.attributes if weight_state else {}
         slots = [s for u in view.get("units", []) for s in u.get("slots", []) if not s.get("empty")]
         worst: dict[str, Any] | None = None
@@ -648,7 +658,7 @@ class WorkshopManager:
             if not wk or wk not in weights:
                 continue
             matched = True
-            needed = finite(weights.get(wk))
+            needed = (finite(weights.get(wk)) or 0) * to_print
             avail = slot.get("grams")
             if needed and avail is not None and needed > avail:
                 deficit = needed - avail
@@ -663,7 +673,7 @@ class WorkshopManager:
             active = [s for s in slots if s.get("active") and s.get("grams") is not None]
             if len(active) == 1:
                 slot = active[0]
-                left_needed = max(0.0, planned - (job.get("material_g") or 0))
+                left_needed = planned * to_print
                 if left_needed > slot["grams"]:
                     worst = {
                         "needed_g": round(left_needed, 1),
@@ -698,18 +708,20 @@ class WorkshopManager:
         self, tasks: list[dict[str, Any]], shown_ids: set[str], options: dict[str, Any], now: datetime
     ) -> None:
         sent = self.data.setdefault("upkeep_sent", {})
+        fired: list[str] = self.data.setdefault("upkeep_fired", [])  # stored: a restart does not fire them again
         overdue = [t for t in tasks if t["state"] == "overdue" and t["machine"] in shown_ids]
         overdue_ids = {t["id"] for t in overdue}
         for task_id in list(sent):
             if task_id not in overdue_ids:
                 sent.pop(task_id, None)
-        self._upkeep_fired &= overdue_ids
+        fired[:] = [task_id for task_id in fired if task_id in overdue_ids]
         for task in overdue:
             tid = task["id"]
             last = dt_util.parse_datetime(sent.get(tid) or "")
             task_label = task.get("name") or task.get("key") or ""
-            if tid not in self._upkeep_fired and last is None:
-                self._upkeep_fired.add(tid)
+            if tid not in fired:
+                fired.append(tid)
+                self._save_soon()
                 self.hass.bus.async_fire(
                     k.EVENT_UPKEEP_DUE,
                     {
@@ -721,15 +733,15 @@ class WorkshopManager:
                 )
             if not options[k.CONF_NOTIFY_UPKEEP] or (last is not None and now - last < LOW_STOCK_REPEAT):
                 continue
-            sent[tid] = now.isoformat()
             title, message = notify_text(
                 self.hass.config.language,
                 "upkeep_due",
                 machine=task.get("machine_name", ""),
                 task=task_label,
             )
-            await self._notify(title, message)
-            self._save_soon()
+            if await self._notify(title, message):  # held back by the quiet hours: told once they end
+                sent[tid] = now.isoformat()
+                self._save_soon()
 
     async def async_job(self, op: str, payload: dict[str, Any]) -> None:
         jobs: list[dict[str, Any]] = self.data["jobs"]
@@ -791,6 +803,8 @@ class WorkshopManager:
                 mid = job.get("machine")
                 if mid and self.data["job_counts"].get(mid, 0) > 0:
                     self.data["job_counts"][mid] -= 1
+                if mid and job.get("manual"):  # its hours were added with it; a recorded job's were really run
+                    self.data["hours"][mid] = max(0, self.data["hours"].get(mid, 0) - (job.get("duration_s") or 0))
             elif op == "update":
                 if "result" in payload:
                     job["result"] = payload["result"]
@@ -803,7 +817,7 @@ class WorkshopManager:
                     else:
                         job.pop("note", None)
                 if "cost" in payload and payload["cost"] is not None:
-                    job["cost"] = round(float(payload["cost"]), 4)
+                    correct_cost(job, float(payload["cost"]))
         await self._save_now()
         await self.async_refresh()
 
@@ -815,7 +829,9 @@ class WorkshopManager:
         if isinstance(sent, dict):
             for tid in removed:
                 sent.pop(tid, None)
-        self._upkeep_fired -= removed
+        fired = self.data.get("upkeep_fired")
+        if isinstance(fired, list):
+            fired[:] = [tid for tid in fired if tid not in removed]
         for key in ("open", "hours", "job_counts", "last"):
             self.data.get(key, {}).pop(machine_id, None)
         seeded = self.data.get("seeded")

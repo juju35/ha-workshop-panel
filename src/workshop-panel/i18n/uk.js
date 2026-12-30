@@ -233,6 +233,7 @@ export default {
   note: "Нотатка",
   export_csv: "Експорт CSV",
   cost_breakdown: "Матеріал {material} · Енергія {energy} · Знос {wear}",
+  cost_other: "Інше {other}",
   electricity_price_entity: "Сенсор динамічної ціни електрики (необов'язково)",
   notify_upkeep: "Прострочені завдання обслуговування",
   air_quality_threshold: "Вмикати витяжку вище порогу повітря (0 = вимк.)",

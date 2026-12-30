@@ -7,6 +7,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.service import async_register_admin_service
 
 from . import websocket
 from .const import CONF_SOURCES, DOMAIN
@@ -30,6 +31,8 @@ def _active_manager(hass: HomeAssistant) -> WorkshopManager:
 
 
 def _async_register_services(hass: HomeAssistant) -> None:
+    """The actions of the panel, for administrators only like the panel; automations and scripts may call them."""
+
     async def handle_mark_task_done(call: ServiceCall) -> None:
         try:
             await _active_manager(hass).async_task("done", {"id": call.data["task"]})
@@ -43,10 +46,12 @@ def _async_register_services(hass: HomeAssistant) -> None:
             raise HomeAssistantError(str(err)) from err
 
     if not hass.services.has_service(DOMAIN, SERVICE_MARK_TASK_DONE):
-        hass.services.async_register(DOMAIN, SERVICE_MARK_TASK_DONE, handle_mark_task_done, schema=TASK_DONE_SCHEMA)
+        async_register_admin_service(
+            hass, DOMAIN, SERVICE_MARK_TASK_DONE, handle_mark_task_done, schema=TASK_DONE_SCHEMA
+        )
     if not hass.services.has_service(DOMAIN, SERVICE_MACHINE_ACTION):
-        hass.services.async_register(
-            DOMAIN, SERVICE_MACHINE_ACTION, handle_machine_action, schema=MACHINE_ACTION_SCHEMA
+        async_register_admin_service(
+            hass, DOMAIN, SERVICE_MACHINE_ACTION, handle_machine_action, schema=MACHINE_ACTION_SCHEMA
         )
 
 

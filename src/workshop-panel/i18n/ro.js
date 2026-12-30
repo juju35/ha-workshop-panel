@@ -233,6 +233,7 @@ export default {
   note: "Notă",
   export_csv: "Exportă CSV",
   cost_breakdown: "Material {material} · Energie {energy} · Uzură {wear}",
+  cost_other: "Altele {other}",
   electricity_price_entity: "Senzor preț electricitate dinamic (opțional)",
   notify_upkeep: "Sarcini de întreținere întârziate",
   air_quality_threshold: "Pornește extractoarele peste pragul de aer (0 = oprit)",

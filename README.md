@@ -52,8 +52,8 @@ One scene per tab, light or dark with the theme, drawn from the workshop's own d
 The title is the tab's name, with a status pill (machines running, or alerts) and up to three chips of the machines at work, errors first. What does not fit the width is left out. Scrolling folds the bar into a compact sticky bar whose tabs become round icon pills.
 
 ### Workshop tab
-- Key numbers: machines, running, spools, low stock.
-- Alerts: a machine in error or failed, an upkeep task overdue — one click opens it.
+- Key numbers: machines, running, spools, low stock — each opens its list.
+- Alerts: a machine in error or failed, a spool without enough filament for what is left to print, an upkeep task overdue — one click opens it.
 - **The bench**: every machine as a tile grouped by kind (3D printing, resin, laser, CNC, dryer, extraction), filtered by kind; pick one to show it in full.
 - **Running**: the machines at work sorted by the nearest end — the first in full (camera or drawing, job, progress, end and time left, layers, temperatures, power, cost so far and expected cost, pause / resume / stop, light, plug), the others as compact rows. The camera takes about 60 % of the card on a computer, its whole width on a phone, and shows a snapshot refreshed every 10 seconds; **Live** starts the stream on demand. A Bambu Lab H2C/H2D shows both nozzles (temperature, diameter, filament) and its Hotend Rack heads.
 - **Today**: a timeline per machine of the jobs done, failed and running, with the « now » line; a phone opens it at the current time.
@@ -63,13 +63,13 @@ The title is the tab's name, with a status pill (machines running, or alerts) an
 The machines by kind on the left; on the right the chosen one in full, its commands, its integration, model, machine hours and jobs. With a single machine, already in full in the Workshop tab: its curves of the last 24 hours, its latest jobs and its upkeep.
 
 ### Materials tab
-Every spool, loaded in a machine or in stock (Spoolman, Filament Manager, SpoolTracker), filtered by place (in the AMS or outside), source, empty spools, material, colour or a search, with what is left and where it is. A loaded Bambu spool is matched to its inventory row by its RFID tag (only when the match is unique), so it is counted once. A spool that SpoolTracker says is loaded is matched to a slot of that printer by its material and the nearest colour (between identical spools, the one in use); in doubt it keeps its own card, with the printer's name.
+Every spool, loaded in a machine or in stock (Spoolman, Filament Manager, SpoolTracker), filtered by place (in the AMS or outside), source, low or empty spools, material, colour or a search, with what is left and where it is. A loaded Bambu spool is matched to its inventory row by its RFID tag (only when the match is unique), so it is counted once. A spool that SpoolTracker says is loaded is matched to a slot of that printer by its material and the nearest colour (between identical spools, the one in use); in doubt it keeps its own card, with the printer's name.
 
 ### History & costs tab
-Totals of today, the last 24 hours, 7 days, 30 days or this month (jobs, success rate without the cancelled ones, machine time, material, energy, cost), the machines' and AMS units' temperatures, humidity and power over the same period from the recorder statistics (min / max kept), the jobs with their duration, material, cost and result (one card per job on a phone), and the files cached by the Bambu Lab integration (shown apart: they are not billed jobs). A job goes on through a warning (an HMS about the AMS humidity) or a short loss of connection, and the time Home Assistant was stopped is not counted.
+Totals of today, the last 24 hours, 7 days, 30 days or this month (jobs, success rate without the cancelled ones, machine time, material, energy, cost and its split into material, energy and wear; the jobs without a split, recorded before 1.9.0 or with a cost typed by hand, count as « Other »), the same figures per machine, the machines' and AMS units' temperatures, humidity and power over the same period from the recorder statistics (min / max kept), the jobs with their duration, material, cost and result (one card per job on a phone), filtered by machine, result or a search and exported as CSV; a job can be added by hand, corrected (name, result, cost, note) or deleted, and the files cached by the Bambu Lab integration (shown apart: they are not billed jobs). A job goes on through a warning (an HMS about the AMS humidity) or a short loss of connection, and the time Home Assistant was stopped is not counted.
 
 ### Upkeep tab
-Upkeep tasks per machine, due after hours of use, a number of jobs or days: how far each is, overdue / soon / up to date, marked done in one click. A new machine gets the usual tasks of its kind (lubricate the rails, clean the plate, replace the FEP film, clean the laser lens, check the spindle brushes, replace the carbon filter…); add your own. On a Bambu Lab H2C, a nozzle check can follow each Hotend Rack head's own hours, even when it moves between slots, and filter, cutter and AMS desiccant reminders are one click away.
+Upkeep tasks per machine, due after hours of use, a number of jobs or days: how far each is, overdue / soon / up to date, marked done in one click, changed in place, with the dates it was done. A new machine gets the usual tasks of its kind (lubricate the rails, clean the plate, replace the FEP film, clean the laser lens, check the spindle brushes, replace the carbon filter…); add your own. On a Bambu Lab H2C, a nozzle check can follow each Hotend Rack head's own hours, even when it moves between slots, and filter, cutter and AMS desiccant reminders are one click away.
 
 ### Settings tab
 The machines found (shown or hidden, renamed, another kind, brand, model or drawing, the entity of a role), machines added from their entities, the material sources, the prices, the notifications, the automations and the display options (**Header on phones**: Normal, or Tall, 118 px with the machines under the title).
@@ -134,20 +134,25 @@ Everything is set in the panel's **Settings** tab (stored in the integration's o
 |---|---|---|
 | Material sources | AMS, Spoolman, Filament Manager, SpoolTracker | Where spools are read from |
 | Electricity (per kWh) | 0.25 | Energy part of a job's cost |
+| Dynamic electricity price sensor | none | A sensor giving the price per kWh, used instead of the fixed one while it has a value |
 | Filament by default (per kg) | 20 | Material part, when the spool has no price |
 | Resin by default (per litre) | 30 | Material part of a resin job (its material in ml) |
 | Machine wear (per hour) | 0.30 | Wear part, per hour of a machine (not dryers and extractors) |
 | Notification service | No notification | Chosen among the notify actions of Home Assistant, e.g. `notify.mobile_app_phone` |
 | End of a job / Pauses, errors and failed jobs / Spool running low | on | What is notified (with a camera picture, except the spools). A pause asked from the panel is not notified |
+| Overdue upkeep tasks | off | Notified once a week while a task is overdue |
+| Quiet hours start / end | none | No notification in between; low spools and upkeep are told once they end |
+| Still notify on errors and pauses | on | Lets errors, pauses, failed jobs and a lack of filament through the quiet hours |
 | Low stock under (g) | 100 | Threshold of a low spool |
 | Turn the plug off after cooling down | off | Once a job ended, after the delay and with every nozzle and the bed under the temperature; never while one of them gives no reading |
 | Nozzles and bed under (°C) / After the end (min) | 50 / 10 | When the plug is turned off |
 | Extractors with the laser and enclosed prints | off | Runs the extractors while a laser (or a machine marked « run the extractors ») works |
 | Stop after (min) | 5 | Extraction after the end |
+| Start extractors above air quality | 0 (off) | Also runs the extractors, when they follow the machines, while an air quality sensor of a machine reads this value or more |
 | Illustrated top bar | shown | Shown, hidden |
 | Badge in the sidebar | on | Count on the sidebar item |
 
-Per machine (Edit): name, kind, brand, model, drawing (automatic from brand and model, or chosen), « running above » power threshold, turn the plug off after cooling down, run the extractors while it works, and the entity of each role.
+Per machine (Edit): name, kind, brand, model, drawing (automatic from brand and model, or chosen), « running above » power threshold, wear price, turn the plug off after cooling down, run the extractors while it works, and the entity of each role.
 
 ### Entities
 | Entity | State | Attributes |
@@ -156,6 +161,23 @@ Per machine (Edit): name, kind, brand, model, drawing (automatic from brand and 
 | `sensor.workshop_alerts` | Alerts | `alerts` |
 | `sensor.workshop_low_stock_spools` | Spools under the low-stock threshold | |
 | `sensor.workshop_cost_this_month` | Cost of this month's jobs (currency of Home Assistant) | |
+| `sensor.workshop_energy_this_month` | Energy of this month's jobs (kWh) | |
+| `sensor.workshop_overdue_upkeep_tasks` | Overdue upkeep tasks | `tasks` |
+| `sensor.workshop_next_job_end` | When the next job ends | `machine`, `job` |
+
+### Actions
+For administrators, automations and scripts.
+
+| Action | Fields |
+|---|---|
+| `workshop.mark_task_done` | `task`: the id of the upkeep task (`task_id` of the event below) |
+| `workshop.machine_action` | `machine`: the id of the machine (`machine_id` of the events below); `action`: `pause`, `resume`, `stop`, `light`, `power_on` or `power_off` |
+
+### Events
+| Event | When | Data |
+|---|---|---|
+| `workshop_job_finished`, `workshop_job_failed` | A job ends | `machine_id`, `machine_name`, `job_id`, `job_name`, `duration_s`, `material_g`, `material_unit`, `energy_kwh`, `cost`, `result` |
+| `workshop_upkeep_due` | An upkeep task becomes overdue | `task_id`, `machine_id`, `machine_name`, `task_name` |
 
 ### Diagnostics
 The diagnostics list the machines found (kind, integration, model, the roles found), the counts of jobs and tasks, and the options without the notification service.

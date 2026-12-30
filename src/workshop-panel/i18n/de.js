@@ -233,6 +233,7 @@ export default {
   note: "Notiz",
   export_csv: "CSV exportieren",
   cost_breakdown: "Material {material} · Energie {energy} · Verschleiß {wear}",
+  cost_other: "Sonstiges {other}",
   electricity_price_entity: "Dynamischer Strompreis-Sensor (optional)",
   notify_upkeep: "Überfällige Wartungsaufgaben",
   air_quality_threshold: "Absaugung über Luftqualitätswert starten (0 = aus)",

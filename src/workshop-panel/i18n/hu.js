@@ -233,6 +233,7 @@ export default {
   note: "Megjegyzés",
   export_csv: "CSV exportálás",
   cost_breakdown: "Anyag {material} · Energia {energy} · Kopás {wear}",
+  cost_other: "Egyéb {other}",
   electricity_price_entity: "Dinamikus áramár érzékelő (opcionális)",
   notify_upkeep: "Lejárt karbantartási feladatok",
   air_quality_threshold: "Elszívás indítása levegőminőség felett (0 = ki)",

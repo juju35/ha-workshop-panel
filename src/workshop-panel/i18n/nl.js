@@ -233,6 +233,7 @@ export default {
   note: "Notitie",
   export_csv: "CSV exporteren",
   cost_breakdown: "Materiaal {material} · Energie {energy} · Slijtage {wear}",
+  cost_other: "Overig {other}",
   electricity_price_entity: "Dynamische stroomprijssensor (optioneel)",
   notify_upkeep: "Achterstallig onderhoud",
   air_quality_threshold: "Afzuiging starten boven luchtkwaliteit (0 = uit)",

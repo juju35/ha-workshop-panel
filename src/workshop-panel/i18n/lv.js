@@ -233,6 +233,7 @@ export default {
   note: "Piezīme",
   export_csv: "Eksportēt CSV",
   cost_breakdown: "Materiāls {material} · Enerģija {energy} · Nodilums {wear}",
+  cost_other: "Cits {other}",
   electricity_price_entity: "Dinamiskās elektrības cenas sensors (neobligāti)",
   notify_upkeep: "Nokavēti apkopes darbi",
   air_quality_threshold: "Ieslēgt nosūci virs gaisa sliekšņa (0 = izsl.)",

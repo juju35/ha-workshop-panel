@@ -233,6 +233,7 @@ export default {
   note: "Anteckning",
   export_csv: "Exportera CSV",
   cost_breakdown: "Material {material} · Energi {energy} · Slitage {wear}",
+  cost_other: "Övrigt {other}",
   electricity_price_entity: "Dynamisk elprissensor (valfri)",
   notify_upkeep: "Förfallna underhållsuppgifter",
   air_quality_threshold: "Starta utsugen över luftkvalitet (0 = av)",

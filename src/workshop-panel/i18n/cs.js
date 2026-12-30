@@ -233,6 +233,7 @@ export default {
   note: "Poznámka",
   export_csv: "Exportovat CSV",
   cost_breakdown: "Materiál {material} · Energie {energy} · Opotřebení {wear}",
+  cost_other: "Ostatní {other}",
   electricity_price_entity: "Senzor dynamické ceny elektřiny (volitelné)",
   notify_upkeep: "Zpožděné úkoly údržby",
   air_quality_threshold: "Zapnout odsávání nad prahem vzduchu (0 = vyp.)",

@@ -656,7 +656,13 @@ test("history filters, cost breakdown, job deletion confirmation and csv escapin
   ];
   const full = el._historyResults().join("");
   assert.match(full, /Material €1\.50 · Energy €0\.40 · Wear €0\.60/);
+  assert.doesNotMatch(full, /Other/);
   assert.match(full, /First layer ok/);
+  // Jobs older than the breakdown: apart when there are others, no empty bar when there is nothing else.
+  el._view.stats.today = { ...el._view.stats.today, cost: 4, cost_other: 1.5 };
+  assert.match(el._historyResults().join(""), /Wear €0\.60 · Other €1\.50/);
+  el._view.stats.today = { ...el._view.stats.today, cost_material: 0, cost_energy: 0, cost_wear: 0, cost_other: 4 };
+  assert.doesNotMatch(el._historyResults().join(""), /cost-bar/);
   el._ui.jobResult = "failed";
   const filtered = el._filteredJobs(el._view.jobs);
   assert.equal(filtered.length, 1);

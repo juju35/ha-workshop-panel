@@ -40,11 +40,14 @@ export class WorkshopHistory {
       stat(this._t("stat_energy"), `${wsNum(s.energy_kwh, this._locale, 1)} kWh`),
       stat(this._t("stat_cost"), this._money(s.cost)),
     ].join("");
-    const hasBreakdown = s.cost_material != null && s.cost_energy != null && s.cost_wear != null && s.cost > 0;
-    const costTotal = hasBreakdown ? (s.cost_material + s.cost_energy + s.cost_wear) || s.cost : 1;
+    // Jobs recorded without a breakdown count as « other »; with nothing else to tell apart, no bar.
+    const other = s.cost_other || 0;
+    const detailed = (s.cost_material || 0) + (s.cost_energy || 0) + (s.cost_wear || 0);
+    const hasBreakdown = detailed > 0;
+    const costTotal = detailed + other || 1;
     const segPct = (n) => Math.max(0, Math.min(100, (n / costTotal) * 100)).toFixed(1);
     const breakdown = hasBreakdown
-      ? `<div class="cost-break"><div class="cost-bar" aria-hidden="true"><span class="seg-mat" style="width:${segPct(s.cost_material)}%"></span><span class="seg-nrg" style="width:${segPct(s.cost_energy)}%"></span><span class="seg-wear" style="width:${segPct(s.cost_wear)}%"></span></div><p class="lbl small cost-legend">${this._t("cost_breakdown", { material: this._money(s.cost_material), energy: this._money(s.cost_energy), wear: this._money(s.cost_wear) })}</p></div>`
+      ? `<div class="cost-break"><div class="cost-bar" aria-hidden="true"><span class="seg-mat" style="width:${segPct(s.cost_material)}%"></span><span class="seg-nrg" style="width:${segPct(s.cost_energy)}%"></span><span class="seg-wear" style="width:${segPct(s.cost_wear)}%"></span>${other ? `<span class="seg-other" style="width:${segPct(other)}%"></span>` : ""}</div><p class="lbl small cost-legend">${this._t("cost_breakdown", { material: this._money(s.cost_material), energy: this._money(s.cost_energy), wear: this._money(s.cost_wear) })}${other ? ` · ${this._t("cost_other", { other: this._money(other) })}` : ""}</p></div>`
       : "";
     const names = Object.fromEntries((v.machines || []).map((m) => [m.id, m.name]));
     const jobs = v.jobs.filter((job) => Date.parse(job.end) >= from && Date.parse(job.end) <= to);
@@ -200,6 +203,8 @@ export class WorkshopHistory {
     const id = el.dataset.job || null;
     this._ui.editJob = this._ui.editJob === id ? null : id;
     this._updateHistory();
+    // The jobs scroll in their own box: bring the whole editor into it, its Save button included.
+    if (this._ui.editJob) this.shadowRoot.querySelector(".edit-row")?.scrollIntoView({ block: "nearest" });
   }
 
   async _do_job_save(el) {

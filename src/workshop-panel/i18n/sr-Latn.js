@@ -233,6 +233,7 @@ export default {
   note: "Napomena",
   export_csv: "Izvezi CSV",
   cost_breakdown: "Materijal {material} · Energija {energy} · Habanje {wear}",
+  cost_other: "Ostalo {other}",
   electricity_price_entity: "Senzor dinamičke cene struje (opciono)",
   notify_upkeep: "Zakasneli zadaci održavanja",
   air_quality_threshold: "Pokreni odsisavanje iznad praga vazduha (0 = isklj.)",

@@ -5,8 +5,8 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.core import Context, HomeAssistant, State
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -25,7 +25,8 @@ from custom_components.workshop.const import (
     EVENT_JOB_FAILED,
     EVENT_JOB_FINISHED,
 )
-from custom_components.workshop.manager import in_quiet_hours
+from custom_components.workshop.history import COST_PARTS
+from custom_components.workshop.manager import WorkshopManager, in_quiet_hours
 
 
 async def _setup(hass: HomeAssistant) -> MockConfigEntry:
@@ -399,3 +400,50 @@ async def test_quiet_hours_and_enriched_job_notification(hass: HomeAssistant, fr
     await hass.async_block_till_done()
     assert len(sent) == 2
     assert "1 h 30" in sent[1].data["message"] and "2.35" in sent[1].data["message"]
+
+
+async def test_actions_are_for_administrators(hass: HomeAssistant, hass_read_only_user) -> None:
+    entry = await _setup(hass)
+    pressed = async_mock_service(hass, "button", "press")
+    manager = entry.runtime_data
+    machine = {"machine": manager.machines[0].id, "action": "pause"}
+    task = {"task": manager.data["tasks"][0]["id"]}
+    for service, data in (("machine_action", machine), ("mark_task_done", task)):
+        with pytest.raises(Unauthorized):
+            await hass.services.async_call(
+                DOMAIN, service, data, blocking=True, context=Context(user_id=hass_read_only_user.id)
+            )
+    assert pressed == []
+    await hass.services.async_call(DOMAIN, "machine_action", machine, blocking=True)  # an automation
+    assert len(pressed) == 1
+
+
+async def test_a_job_added_then_deleted_leaves_no_hours_and_a_new_cost_keeps_its_parts(hass: HomeAssistant) -> None:
+    manager = (await _setup(hass)).runtime_data
+    mid = manager.machines[0].id
+    before = manager.data["hours"].get(mid, 0)
+    await manager.async_job("add", {"machine": mid, "name": "Bracket", "duration_min": 600, "energy_kwh": 1})
+    job = manager.data["jobs"][-1]
+    await manager.async_job("update", {"id": job["id"], "cost": 50})
+    assert job["cost"] == 50
+    assert sum(job[key] for key in COST_PARTS) == pytest.approx(50, abs=0.001)
+    await manager.async_job("delete", {"id": job["id"]})
+    assert manager.data["hours"].get(mid, 0) - before < 60
+
+
+@pytest.mark.parametrize(
+    ("state", "progress", "short"), [("running", 0, True), ("running", 90, False), ("preparing", 0, False)]
+)
+def test_a_spool_is_compared_with_what_is_left_to_print(state: str, progress: int, short: bool) -> None:
+    """200 g in all, 60 g on the spool: short at the start, enough for the last 10 %."""
+    weights = State("sensor.p1s_print_weight", "200", {"AMS 1 Tray 1": 200})
+    slot = {"grams": 60, "active": True, "material": "PLA"}
+    for key in ("AMS 1 Tray 1", None):  # the slicer's weight of the slot, else the only spool in use
+        view = {
+            "state": state,
+            "kind": "printer",
+            "progress": progress,
+            "units": [{"slots": [{**slot, "weight_key": key}]}],
+        }
+        shortage = WorkshopManager._filament_shortage({"planned_g": 200}, view, weights)
+        assert (shortage is not None) is short

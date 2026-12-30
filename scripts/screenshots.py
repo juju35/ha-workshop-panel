@@ -464,8 +464,14 @@ TIMELINE = [j for j in JOBS if j["end"].startswith("2026-12-19")] + [
 ]
 
 
-def stats(jobs, finished, failed, hours, grams, kwh, cost):
+def stats(jobs, finished, failed, hours, grams, kwh, cost, resin=0):
+    energy, wear = round(kwh * 0.25, 2), round(hours * 0.3, 2)
     return {
+        "material_ml": resin,
+        "cost_material": round(cost - energy - wear, 2),
+        "cost_energy": energy,
+        "cost_wear": wear,
+        "cost_other": 0,
         "jobs": jobs,
         "finished": finished,
         "failed": failed,
@@ -521,6 +527,10 @@ VIEW = {
         "notify_error": True,
         "notify_low_stock": True,
         "low_stock_grams": 100,
+        "notify_upkeep": True,
+        "quiet_start": "22:00",
+        "quiet_end": "07:00",
+        "quiet_allow_errors": True,
         "auto_off": True,
         "auto_off_temp": 50,
         "auto_off_delay": 10,
@@ -537,7 +547,7 @@ VIEW = {
     "jobs": JOBS,
     "timeline": TIMELINE,
     "stats": {
-        "today": stats(4, 3, 1, 5.7, 97, 1.22, 6.66),
+        "today": stats(4, 3, 1, 5.7, 79, 1.22, 6.66, resin=18),
         "week": stats(19, 17, 2, 41, 640, 8.4, 31.2),
         "days30": stats(64, 60, 4, 126, 2400, 19.1, 52.7),
         "month": stats(38, 36, 2, 88, 1520, 12.6, 41.9),

@@ -9,6 +9,7 @@ from homeassistant.util import dt as dt_util
 from custom_components.workshop import const as k
 from custom_components.workshop.history import (
     Tracker,
+    correct_cost,
     job_cost,
     job_cost_parts,
     mark_done,
@@ -253,3 +254,14 @@ def test_job_cost_parts_and_overrides() -> None:
     ]
     stats = period_stats(jobs, NOW - timedelta(minutes=1))
     assert (stats["cost_material"], stats["cost_energy"], stats["cost_wear"]) == (3.1, 0.3, 1.3)
+
+
+def test_the_cost_of_jobs_without_a_breakdown_is_told_apart() -> None:
+    now = dt_util.utcnow()
+    end = now.isoformat()
+    old = {"end": end, "result": "finished", "cost": 3.0}
+    new = {"end": end, "result": "finished", "cost": 2.0, "cost_material": 1.2, "cost_energy": 0.3, "cost_wear": 0.5}
+    stats = period_stats([old, new], now - timedelta(days=1))
+    assert (stats["cost"], stats["cost_material"], stats["cost_other"]) == (5.0, 1.2, 3.0)
+    correct_cost(old, 4)
+    assert old["cost"] == 4 and "cost_material" not in old

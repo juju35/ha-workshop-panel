@@ -233,6 +233,7 @@ export default {
   note: "Σημείωση",
   export_csv: "Εξαγωγή CSV",
   cost_breakdown: "Υλικό {material} · Ενέργεια {energy} · Φθορά {wear}",
+  cost_other: "Άλλα {other}",
   electricity_price_entity: "Αισθητήρας δυναμικής τιμής ρεύματος (προαιρετικό)",
   notify_upkeep: "Εκπρόθεσμες εργασίες συντήρησης",
   air_quality_threshold: "Ενεργοποίηση απαγωγής πάνω από το όριο αέρα (0 = απεν.)",

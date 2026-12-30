@@ -223,8 +223,9 @@ th { text-align: left; font-weight: 500; color: var(--secondary-text-color); pad
 td { padding: 10px 8px; border-top: 1px solid var(--ws-line); } .j-job { font-weight: 600; }
 tbody tr:not(.edit-row):hover { background: color-mix(in srgb, var(--ws-accent) 4%, transparent); }
 .jobs th.j-duration, .jobs td.j-duration, .jobs th.j-material, .jobs td.j-material, .jobs th.j-cost, .jobs td.j-cost, .jobs th.j-actions, .jobs td.j-actions { text-align: right; white-space: nowrap; }
-.task { display: grid; grid-template-columns: minmax(180px, 1.4fr) minmax(170px, 1fr) auto auto; gap: 8px 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--ws-line); }
+.task { display: grid; grid-template-columns: minmax(180px, 1.4fr) minmax(170px, 1fr) 120px auto; gap: 8px 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--ws-line); }
 .task-info { min-width: 0; }
+.task > .pill { justify-self: end; max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
 .task-prog { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .task-actions { display: flex; align-items: center; gap: 4px; justify-content: flex-end; }
 .task .inline-edit { grid-column: 1 / -1; margin-top: 4px; }
@@ -254,6 +255,7 @@ tbody tr:not(.edit-row):hover { background: color-mix(in srgb, var(--ws-accent) 
 .mrow { display: flex; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--ws-line); flex-wrap: wrap; }
 .mrow strong { display: block; }
 .editor { background: var(--ws-tile); border-radius: 10px; padding: 14px; margin: 4px 0 10px; display: flex; flex-direction: column; gap: 8px; }
+.editor > label { flex: none; }
 .inline-edit { width: 100%; box-sizing: border-box; }
 .edit-row td { padding: 4px 0 10px; border-top: 0; }
 .cost-break { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
@@ -261,6 +263,7 @@ tbody tr:not(.edit-row):hover { background: color-mix(in srgb, var(--ws-accent) 
 .cost-bar .seg-mat { background: var(--ws-accent); }
 .cost-bar .seg-nrg { background: var(--warn); }
 .cost-bar .seg-wear { background: var(--info); }
+.cost-bar .seg-other { background: var(--idle); }
 .cost-legend { margin: 0; }
 .mb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 10px; }
 .mb-card { border: 1px solid transparent; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 6px; transition: background-color .15s ease, border-color .15s ease; }
@@ -368,9 +371,10 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
   .jobs .j-job { grid-column: span 4; order: 1; overflow-wrap: anywhere; } .jobs .j-result { order: 1; text-align: right; }
   .jobs .j-machine, .jobs .j-end { grid-column: span 3; order: 2; font-size: 13px; color: var(--secondary-text-color); }
   .task { grid-template-columns: 1fr auto; gap: 6px 10px; }
-  .task-prog, .task-actions { grid-column: 1 / -1; }
+  .task-info, .task-actions { grid-column: 1 / -1; }
   .task-actions { justify-content: flex-start; }
-  .task-add-form { grid-template-columns: 1fr; }
+  .task-add-form label:nth-of-type(-n+2) { grid-column: 1 / -1; }
+  .task-add-form button { grid-column: 2; }
   .jobs .j-end { order: 3; } .jobs .j-end, .jobs .j-cost { text-align: right; } .jobs td.j-duration { text-align: left; } .jobs td.j-material { text-align: center; }
   .jobs .j-actions { grid-column: 1 / -1; order: 5; text-align: right; }
   .jobs.one .j-end { grid-column: 1 / -1; text-align: left; }

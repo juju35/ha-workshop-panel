@@ -10,6 +10,8 @@ from homeassistant.util import dt as dt_util
 
 from . import const as k
 
+COST_PARTS = ("cost_material", "cost_energy", "cost_wear")
+
 
 def job_cost_parts(
     job: dict[str, Any],
@@ -49,6 +51,17 @@ def job_cost(
 ) -> float:
     """Material + energy + wear of a job, in the currency of Home Assistant."""
     return job_cost_parts(job, options, kind, kg_price, **rates)["total"]
+
+
+def correct_cost(job: dict[str, Any], cost: float) -> None:
+    """Give a job the cost typed by the user, its breakdown kept in proportion (dropped when there was none)."""
+    before = sum(job.get(key) or 0 for key in COST_PARTS)
+    for key in COST_PARTS:
+        if before > 0:
+            job[key] = round((job.get(key) or 0) * cost / before, 4)
+        else:
+            job.pop(key, None)
+    job["cost"] = round(cost, 4)
 
 
 def expected_cost(
@@ -311,6 +324,9 @@ def period_stats(jobs: list[dict[str, Any]], since: datetime, resin_machines: se
     def is_resin(job: dict[str, Any]) -> bool:
         return job.get("material_unit") == "ml" or (resin_machines is not None and job.get("machine") in resin_machines)
 
+    # The jobs recorded without a breakdown (before 1.9.0, or a cost typed by hand) are told apart.
+    parts = {key: sum(j.get(key) or 0 for j in chosen) for key in COST_PARTS}
+    cost = sum(j.get("cost") or 0 for j in chosen)
     return {
         "jobs": len(chosen),
         "finished": finished,
@@ -320,10 +336,9 @@ def period_stats(jobs: list[dict[str, Any]], since: datetime, resin_machines: se
         "material_g": round(sum(j.get("material_g") or 0 for j in chosen if not is_resin(j)), 1),
         "material_ml": round(sum(j.get("material_g") or 0 for j in chosen if is_resin(j)), 1),
         "energy_kwh": round(sum(j.get("energy_kwh") or 0 for j in chosen), 3),
-        "cost": round(sum(j.get("cost") or 0 for j in chosen), 2),
-        "cost_material": round(sum(j.get("cost_material") or 0 for j in chosen), 2),
-        "cost_energy": round(sum(j.get("cost_energy") or 0 for j in chosen), 2),
-        "cost_wear": round(sum(j.get("cost_wear") or 0 for j in chosen), 2),
+        "cost": round(cost, 2),
+        **{key: round(value, 2) for key, value in parts.items()},
+        "cost_other": round(max(0.0, cost - sum(parts.values())), 2),
     }
 
 

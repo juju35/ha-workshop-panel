@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.9.0 - 2026-12-30
+
+Contributed by @damien51 (#35).
+
+### Features
+- History & costs: the cost split into material, energy and wear, the cost, jobs, success rate and time of each machine, filters and a search on the jobs, their export as CSV, the curves of one machine at a time with their latest value.
+- Add a job by hand, correct its name, result, cost or note, or delete it.
+- Upkeep: change a task, see when it was done, be notified when it is overdue.
+- Alert when a loaded spool does not hold enough filament for what is left to print.
+- Quiet hours for the notifications, errors and pauses let through if you want; what they hold back about low spools and upkeep is told once they end. The end of a job tells its duration and cost.
+- Electricity price read from a sensor, and a wear price per machine.
+- Speed and air quality of a machine; start the extractors above an air quality threshold.
+- Three sensors (energy of the month, overdue upkeep tasks, end of the next job), three events (`workshop_job_finished`, `workshop_job_failed`, `workshop_upkeep_due`) and two actions for administrators (`workshop.mark_task_done`, `workshop.machine_action`).
+- Workshop tab: the key numbers open their list, errors stand out from upkeep. Materials tab: a filter for the low spools.
+
+### Fixes
+- Count resin in millilitres, apart from the grams of filament, in the totals.
+- Stop counting the time a job is paused as machine wear.
+- Show a machine whose plug is off as offline, even when its last status was an error.
+- Ignore disabled entities, and the upkeep of hidden machines in the alerts.
+- Show the times in the time zone of Home Assistant.
+- Ask before deleting a machine, and forget its upkeep tasks and hours with it.
+
 ## 1.8.1 - 2026-12-29
 
 ### Performance

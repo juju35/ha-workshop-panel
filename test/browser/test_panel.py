@@ -136,3 +136,24 @@ def test_a_task_needs_an_interval(page: Page) -> None:
     form.locator("[name=every_days]").fill("30")
     form.locator("[data-action=task_add]").click()
     assert [(msg["op"], msg["every_days"]) for msg in _sent(page, "task")] == [("add", 30)]
+
+
+def test_the_job_editor_shows_its_save_button(page: Page) -> None:
+    _open(page, "history")
+    page.locator("[data-action=job_edit]").first.click()
+    inside = """() => {
+      const save = panel.shadowRoot.querySelector('[data-action=job_save]').getBoundingClientRect();
+      const box = panel.shadowRoot.querySelector('table.jobs').parentElement.getBoundingClientRect();
+      return save.top >= box.top && save.bottom <= box.bottom;
+    }"""
+    assert page.evaluate(inside)
+
+
+def test_the_upkeep_bars_line_up_in_every_language(page: Page) -> None:
+    for language in ("en", "de", "el", "ru", "hu", "lv"):
+        page.evaluate("(language) => { panel.hass = { ...panel.hass, language, locale: { language } }; }", language)
+        _open(page, "upkeep")
+        bars = "[...panel.shadowRoot.querySelectorAll('.task-prog')].map((bar) => Math.round(bar.offsetLeft))"
+        assert len(set(page.evaluate(bars))) == 1, language
+        pills = "[...panel.shadowRoot.querySelectorAll('.task > .pill')]"
+        assert not page.evaluate(f"{pills}.some((pill) => pill.scrollWidth > pill.clientWidth)"), language
