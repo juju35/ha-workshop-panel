@@ -70,7 +70,9 @@ def expected_cost(
         "material_g": job["planned_g"],
         "energy_kwh": (job.get("energy_kwh") or 0) * total / spent,
     }
-    return job_cost_parts(whole, options, machine["kind"], kg_price, wear_price, electricity_price)["total"]
+    return job_cost(
+        whole, options, machine["kind"], kg_price, wear_price=wear_price, electricity_price=electricity_price
+    )
 
 
 class Tracker:
