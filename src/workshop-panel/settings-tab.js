@@ -95,7 +95,8 @@ export class WorkshopSettings {
   _change_edit_kind(el) {
     this._ui.editKind = el.value;
     const form = el.closest("form");
-    const fields = [...form.elements].filter((input) => input.name && input.name !== "kind");
+    // The scoped custom element registry polyfill throws when iterating form.elements.
+    const fields = [...form.querySelectorAll("input, select")].filter((input) => input.name && input.name !== "kind");
     const values = fields.map((input) => [input.name, input.type === "checkbox" ? "checked" : "value", input.type === "checkbox" ? input.checked : input.value]);
     this._render();
     const again = this.shadowRoot.querySelector('form[data-form="machine"]');
@@ -130,7 +131,7 @@ export class WorkshopSettings {
     if (!id) settings.name = data.name.trim();
     if (data.kind !== machine?.kind) settings.kind = data.kind;
     const roles = {};
-    for (const input of form.elements) {
+    for (const input of form.querySelectorAll("input, select")) {
       if (!input.name || input.name === "kind" || !wsEdited(input)) continue;
       const value = input.type === "checkbox" ? input.checked : input.type === "number" ? (input.value.trim() === "" ? null : Number(input.value)) : input.value.trim();
       if (input.name.startsWith("role_")) roles[input.name.slice(5)] = value || null;
