@@ -54,8 +54,8 @@ def page(browser: Browser, request: pytest.FixtureRequest) -> Iterator[Page]:
     errors: list[str] = []
     opened.on("pageerror", lambda error: errors.append(str(error)))
     opened.add_init_script(screenshots.FREEZE % {"now": screenshots.NOW})
-    opened.add_init_script(POLYFILL)
     opened.set_content(screenshots.PAGE % {"width": width})
+    opened.add_script_tag(content=POLYFILL)
     opened.add_script_tag(content=screenshots.PANEL_JS)
     view: dict[str, Any] = copy.deepcopy(screenshots.VIEW)
     opened.evaluate(OPEN, [view, width < 600])
