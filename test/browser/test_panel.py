@@ -33,6 +33,11 @@ OPEN = """([view, narrow]) => {
   panel.hass = hass;
 }"""
 
+# Home Assistant loads the scoped custom element registry polyfill, whose `form.elements` cannot be iterated.
+POLYFILL = """HTMLFormControlsCollection.prototype[Symbol.iterator] = () => {
+  throw new Error('Method not implemented.');
+};"""
+
 
 @pytest.fixture(scope="module", params=("chromium", "webkit"))
 def browser(request: pytest.FixtureRequest) -> Iterator[Browser]:
@@ -49,6 +54,7 @@ def page(browser: Browser, request: pytest.FixtureRequest) -> Iterator[Page]:
     errors: list[str] = []
     opened.on("pageerror", lambda error: errors.append(str(error)))
     opened.add_init_script(screenshots.FREEZE % {"now": screenshots.NOW})
+    opened.add_init_script(POLYFILL)
     opened.set_content(screenshots.PAGE % {"width": width})
     opened.add_script_tag(content=screenshots.PANEL_JS)
     view: dict[str, Any] = copy.deepcopy(screenshots.VIEW)
@@ -113,6 +119,17 @@ def test_renaming_a_machine_saves_its_name_only(page: Page) -> None:
     page.locator("form[data-form=machine] [name=name]").fill("Left printer")
     page.locator("[data-action=save_machine]").click()
     assert [msg["settings"] for msg in _sent(page, "machine")] == [{"name": "Left printer"}]
+
+
+def test_changing_the_kind_of_a_machine_keeps_what_was_typed(page: Page) -> None:
+    _open(page, "settings")
+    page.locator("[data-action=edit_machine]:not([data-machine=__new__])").first.click()
+    page.locator("form[data-form=machine] [name=name]").fill("Left printer")
+    page.locator("form[data-form=machine] [name=kind]").select_option("cnc")
+    assert page.locator("form[data-form=machine] [name=name]").input_value() == "Left printer"
+    page.locator("[data-action=save_machine]").click()
+    settings = [msg["settings"] for msg in _sent(page, "machine")]
+    assert [(sent["name"], sent["kind"]) for sent in settings] == [("Left printer", "cnc")]
 
 
 def test_an_emptied_price_is_not_saved(page: Page) -> None:

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.10.1 - 2027-01-01
+
+Contributed by @damien51 (#46).
+
+### Fixes
+- Settings: saving a machine, or changing its type, works again with Home Assistant 2027.1. The Save button did nothing.
+
 ## 1.10.0 - 2026-12-30
 
 Contributed by @damien51 (#38).
