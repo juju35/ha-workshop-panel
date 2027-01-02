@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+- A power threshold of 0 W is kept instead of being read as 20 W: the machine runs as soon as it draws any power
+
 ## 1.10.1 - 2027-01-01
 
 Contributed by @damien51 (#46).
