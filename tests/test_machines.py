@@ -127,6 +127,10 @@ async def test_resin_model_and_manual_machine(hass: HomeAssistant) -> None:
     assert machine_state(hass, laser) == k.STATE_RUNNING
     hass.states.async_set("sensor.laser_power", "4")
     assert machine_state(hass, laser) == k.STATE_IDLE
+    laser.settings["power_threshold"] = 0
+    assert machine_state(hass, laser) == k.STATE_RUNNING
+    hass.states.async_set("sensor.laser_power", "0")
+    assert machine_state(hass, laser) == k.STATE_IDLE
     hass.states.async_set("switch.laser", "off")
     assert machine_state(hass, laser) == k.STATE_OFFLINE
 

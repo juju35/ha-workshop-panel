@@ -521,8 +521,11 @@ def machine_state(hass: HomeAssistant, machine: Machine) -> str:
         return k.STATE_RUNNING if running.state == "on" else k.STATE_IDLE
     power = power_w(get(ents["power"])) if "power" in ents else None
     if power is not None:
-        threshold = float(machine.settings.get("power_threshold") or 20)
-        return k.STATE_RUNNING if power >= threshold else k.STATE_IDLE
+        configured = machine.settings.get("power_threshold")
+        threshold = float(configured) if configured is not None else 20
+        # At zero, any power at all: a machine that draws nothing is at rest.
+        running_now = power >= threshold if threshold else power > 0
+        return k.STATE_RUNNING if running_now else k.STATE_IDLE
     progress = number(get(ents["progress"])) if "progress" in ents else None
     if progress is not None and 0 < progress < 100:
         return k.STATE_RUNNING
